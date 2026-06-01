@@ -1,0 +1,365 @@
+﻿{% extends 'layout.html' %}
+{% block title %}Reports - Attendance Management{% endblock %}
+{% block content %}
+<section class="page-heading reports-heading">
+    <div>
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+            <a href="{{ url_for('dashboard') }}">Dashboard</a>
+            <span aria-hidden="true">→</span>
+            <span>Reports</span>
+        </nav>
+        <h1>Reports</h1>
+        <p>View attendance performance, monthly summaries, and identify at-risk students.</p>
+    </div>
+    <div class="report-actions">
+        {% if report_loaded and not report_empty %}
+            <a href="{{ url_for('download_report', range=selected_range, month=selected_month, class=selected_class, section=selected_section, student=student_search, at_risk='1' if at_risk_only else None) }}" class="btn btn-outline">
+                <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
+                Download CSV
+            </a>
+            <button type="button" id="downloadPdfButton" class="btn btn-outline">
+                <i class="ti ti-file-text" aria-hidden="true"></i>
+                Download PDF
+            </button>
+        {% else %}
+            <button type="button" class="btn btn-outline disabled" disabled>
+                <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
+                Download CSV
+            </button>
+            <button type="button" class="btn btn-outline disabled" disabled>
+                <i class="ti ti-file-text" aria-hidden="true"></i>
+                Download PDF
+            </button>
+        {% endif %}
+    </div>
+</section>
+
+<div class="reports-page">
+    <form id="reportsFilterForm" method="GET" class="report-filter-card" novalidate>
+    <div class="filter-card-header">
+        <div class="filter-card-label">
+            <i class="ti ti-filter" aria-hidden="true"></i>
+            <span>Report Filters</span>
+        </div>
+        <div class="filter-actions">
+            {% if filters_active %}
+                <a href="{{ url_for('reports') }}" class="btn btn-ghost" id="resetFilters">Reset</a>
+            {% endif %}
+            <button type="submit" class="btn btn-primary filter-button">
+                Show Summary
+                {% if active_filters > 0 %}
+                    <span class="filter-badge">{{ active_filters }} active</span>
+                {% endif %}
+            </button>
+        </div>
+    </div>
+
+    <div class="report-quick-chips" role="group" aria-label="Quick date filters">
+        <button type="button" class="quick-select-chip{% if selected_range == 'this_month' %} active{% endif %}" data-range="this_month">This Month</button>
+        <button type="button" class="quick-select-chip{% if selected_range == 'last_month' %} active{% endif %}" data-range="last_month">Last Month</button>
+        <button type="button" class="quick-select-chip{% if selected_range == 'last_3_months' %} active{% endif %}" data-range="last_3_months">Last 3 Months</button>
+        <button type="button" class="quick-select-chip{% if selected_range == 'this_year' %} active{% endif %}" data-range="this_year">This Year</button>
+    </div>
+
+    <div class="report-filters-grid">
+        <div class="form-group">
+            <label for="monthPicker">Month</label>
+            <input type="month" id="monthPicker" name="month" class="input-field" value="{{ selected_month }}" aria-label="Select month">
+        </div>
+        <div class="form-group">
+            <label for="classFilter">Class</label>
+            <select id="classFilter" name="class" class="input-field" aria-label="Select class">
+                <option value="">All classes</option>
+                {% for class_name in classes %}
+                    <option value="{{ class_name }}" {% if selected_class == class_name %}selected{% endif %}>{{ class_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="sectionFilter">Section</label>
+            <select id="sectionFilter" name="section" class="input-field" aria-label="Select section" {% if not selected_class %}disabled{% endif %}>
+                <option value="">All sections</option>
+                {% for section in sections %}
+                    <option value="{{ section }}" {% if selected_section == section %}selected{% endif %}>{{ section }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="studentFilterInput">Student name</label>
+            <input type="text" id="studentFilterInput" name="student" class="input-field" value="{{ student_search }}" placeholder="Search student" aria-label="Search student name" list="studentSuggestions">
+            <datalist id="studentSuggestions">
+                {% for name in student_names %}
+                    <option value="{{ name }}"></option>
+                {% endfor %}
+            </datalist>
+        </div>
+    </div>
+
+    <input type="hidden" id="selectedRange" name="range" value="{{ selected_range }}">
+
+    {% if filter_tags %}
+        <div class="filter-pill-container" aria-label="Active filters">
+            {% for tag in filter_tags %}
+                <span class="filter-pill">
+                    {{ tag.label }}
+                    <button type="button" class="filter-pill-remove" data-param="{{ tag.param }}" data-value="{{ tag.value }}" aria-label="Remove {{ tag.label }} filter">×</button>
+                </span>
+            {% endfor %}
+        </div>
+    {% endif %}
+</form>
+
+<div class="report-kpis">
+    <article class="kpi-card">
+        <div class="kpi-card-header">
+            <span class="kpi-icon blue"><i class="ti ti-users" aria-hidden="true"></i></span>
+            <div>
+                <p>Students Covered</p>
+                <span class="kpi-caption">Enrollment matched by filters</span>
+            </div>
+        </div>
+        <h2>{{ report_summary.students_covered }}</h2>
+        {% if report_summary.students_delta is not none %}
+            <span class="kpi-delta {{ 'positive' if report_summary.students_delta >= 0 else 'negative' }}">{{ '+' if report_summary.students_delta >= 0 else '' }}{{ report_summary.students_delta }} vs last period</span>
+        {% endif %}
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-card-header">
+            <span class="kpi-icon green"><i class="ti ti-chart-bar" aria-hidden="true"></i></span>
+            <div>
+                <p>Average Attendance %</p>
+                <span class="kpi-caption">Trend for selected range</span>
+            </div>
+        </div>
+        <h2>{{ report_summary.average_attendance if report_summary.average_attendance != '—' else '—' }}{% if report_summary.average_attendance != '—' %}%{% endif %}</h2>
+        <div class="mini-progress-bar" aria-hidden="true">
+            <div class="mini-progress-fill" style="width: {{ report_summary.average_attendance if report_summary.average_attendance != '—' else 0 }}%;"></div>
+        </div>
+        {% if report_summary.attendance_delta is not none %}
+            <span class="kpi-delta {{ 'positive' if report_summary.attendance_delta >= 0 else 'negative' }}">{{ '+' if report_summary.attendance_delta >= 0 else '' }}{{ report_summary.attendance_delta|round(1) }}% vs last</span>
+        {% endif %}
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-card-header">
+            <span class="kpi-icon teal"><i class="ti ti-circle-check" aria-hidden="true"></i></span>
+            <div>
+                <p>Total Present Days</p>
+                <span class="kpi-caption">Cumulative present entries</span>
+            </div>
+        </div>
+        <h2>{{ report_summary.total_present_days }}</h2>
+    </article>
+    <article class="kpi-card at-risk-card" tabindex="0" role="button" aria-pressed="{{ 'true' if at_risk_only else 'false' }}" data-action="at-risk-filter">
+        <div class="kpi-card-header">
+            <span class="kpi-icon amber"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span>
+            <div>
+                <p>At-Risk Students</p>
+                <span class="kpi-caption">Below 75% attendance</span>
+            </div>
+        </div>
+        <h2>{{ report_summary.at_risk_students }}</h2>
+        <span class="kpi-delta neutral">Filter table to at-risk only</span>
+    </article>
+</div>
+
+<div class="report-chart-row">
+    <section class="chart-card">
+        <div class="chart-header">
+            <h3>Monthly Attendance Trend</h3>
+            <span class="chart-subtitle">Present and absent percentages over time</span>
+        </div>
+        {% if report_loaded and not report_empty %}
+            <canvas id="monthlyTrendChart" aria-label="Monthly attendance trend chart" role="img"></canvas>
+        {% else %}
+            <div class="chart-placeholder">
+                <p>Apply filters above to generate your report.</p>
+            </div>
+        {% endif %}
+    </section>
+    <section class="chart-card">
+        <div class="chart-header">
+            <h3>Attendance Distribution</h3>
+            <span class="chart-subtitle">Present, absent and leave breakdown</span>
+        </div>
+        {% if report_loaded and not report_empty %}
+            <canvas id="attendanceDistributionChart" aria-label="Attendance distribution donut chart" role="img"></canvas>
+            <div class="donut-legend">
+                <div class="donut-legend-item"><span class="legend-swatch present"></span> Present <strong>{{ donut_counts.present }}</strong></div>
+                <div class="donut-legend-item"><span class="legend-swatch absent"></span> Absent <strong>{{ donut_counts.absent }}</strong></div>
+                <div class="donut-legend-item"><span class="legend-swatch leave"></span> Leave <strong>{{ donut_counts.leave }}</strong></div>
+            </div>
+        {% else %}
+            <div class="chart-placeholder">
+                <p>Report details will appear here once filters are applied.</p>
+            </div>
+        {% endif %}
+    </section>
+</div>
+
+{% if report_loaded and not report_empty %}
+<script>
+window.reportData = {
+    labels: {{ line_labels | tojson }},
+    present: {{ line_present | tojson }},
+    absent: {{ line_absent | tojson }},
+    donut: {{ [donut_counts.present, donut_counts.absent, donut_counts.leave] | tojson }}
+};
+</script>
+{% endif %}
+
+<div class="report-table-card">
+    <div class="report-toolbar">
+        <div class="toolbar-left">
+            <span>Showing {{ show_start }}–{{ show_end }} of {{ total_students }} students</span>
+        </div>
+        <div class="toolbar-right">
+            <label class="table-search">
+                <i class="ti ti-search" aria-hidden="true"></i>
+                <input type="search" id="toolbarStudentSearch" class="input-field" placeholder="Search students" value="{{ student_search }}" aria-label="Search student name in results">
+            </label>
+            <label class="rows-per-page">
+                Results per page
+                <select name="per_page" id="perPageSelect" class="rows-select input-field" aria-label="Results per page">
+                    <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option>
+                    <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
+                    <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
+                </select>
+            </label>
+            <label class="toggle-switch">
+                <input type="checkbox" id="atRiskOnlyToggle" name="at_risk" value="1" {% if at_risk_only %}checked{% endif %}>
+                <span>At-risk only</span>
+            </label>
+        </div>
+    </div>
+
+    <div class="table-wrap">
+        <table class="styled-table performance-table" id="reportsTable">
+            <thead>
+                <tr>
+                    <th>Student</th>
+                    <th>Roll #</th>
+                    <th>Class</th>
+                    <th>Section</th>
+                    <th>Present</th>
+                    <th>Absent</th>
+                    <th>Leave</th>
+                    <th>Attendance %</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if not report_loaded %}
+                    {% for _ in range(5) %}
+                        <tr class="skeleton-row">
+                            <td colspan="9"><span class="skeleton-line"></span></td>
+                        </tr>
+                    {% endfor %}
+                {% elif report_empty %}
+                    <tr>
+                        <td colspan="9" class="empty-state empty-state-container">
+                            <span class="empty-icon">📊</span>
+                            <div>
+                                <h3>No report data matches this filter.</h3>
+                                <p>Try broadening the date range or removing a filter.</p>
+                                <button type="button" class="btn btn-ghost" id="clearFiltersFallback">Clear Filters</button>
+                            </div>
+                        </td>
+                    </tr>
+                {% else %}
+                    {% for row in report_rows %}
+                        <tr class="performance-row{% if row.at_risk %} at-risk-row{% endif %}" data-student-name="{{ row.student.student_name }}" data-roll-number="{{ row.student.roll_number }}" data-class="{{ row.student.class_name }}" data-section="{{ row.student.section }}" data-present="{{ row.present }}" data-absent="{{ row.absent }}" data-leave="{{ row.leave }}" data-percentage="{{ row.percentage_value }}" data-history='{{ row.history|tojson | safe }}' data-sparkline='{{ row.sparkline|tojson | safe }}'>
+                            <td data-label="Student">
+                                <div class="student-lead">
+                                    <span class="avatar avatar-small">{{ row.student.student_name.split(' ')[0][0] }}{{ row.student.student_name.split(' ')[-1][0] if row.student.student_name.split(' ')|length > 1 else '' }}</span>
+                                    <div>
+                                        <div class="student-name">{{ row.student.student_name }}</div>
+                                        <div class="student-meta">Class {{ row.student.class_name }} · Section {{ row.student.section }}</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td data-label="Roll #">{{ row.student.roll_number }}</td>
+                            <td data-label="Class">{{ row.student.class_name }}</td>
+                            <td data-label="Section">{{ row.student.section }}</td>
+                            <td data-label="Present">{{ row.present }}</td>
+                            <td data-label="Absent">{{ row.absent }}</td>
+                            <td data-label="Leave">{{ row.leave }}</td>
+                            <td data-label="Attendance %">
+                                <div class="progress-wrapper">
+                                    <div class="progress-label">{{ row.percentage_text }}</div>
+                                    <div class="progress-track" aria-hidden="true">
+                                        <div class="progress-fill {% if row.percentage_value >= 85 %}green{% elif row.percentage_value >= 60 %}amber{% else %}red{% endif %}" style="width: {{ row.percentage_value }}%;"></div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td data-label="Actions">
+                                <button type="button" class="btn btn-ghost btn-small view-profile-button">
+                                    <i class="ti ti-user" aria-hidden="true"></i>
+                                    View Profile
+                                </button>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="pagination-panel">
+        <div class="pagination-status">Showing {{ show_start }}–{{ show_end }} of {{ total_students }} students</div>
+        <div class="pagination-controls">
+            <button type="button" class="pagination-btn" data-action="prev" {% if page <= 1 %}disabled{% endif %}>Prev</button>
+            <div class="pagination-pills" id="paginationPills">
+                {% for page_number in range(1, page_count + 1) %}
+                    <button type="button" class="pagination-pill{% if page_number == page %} active{% endif %}" data-page="{{ page_number }}">{{ page_number }}</button>
+                {% endfor %}
+            </div>
+            <button type="button" class="pagination-btn" data-action="next" {% if page >= page_count %}disabled{% endif %}>Next</button>
+        </div>
+    </div>
+</div>
+
+<div class="drawer-overlay hidden" id="reportsDrawerOverlay"></div>
+<aside class="drawer drawer-right hidden" id="studentDrawer" role="dialog" aria-modal="true" aria-labelledby="studentDrawerTitle">
+    <div class="drawer-header">
+        <div>
+            <p class="drawer-label">Student detail</p>
+            <h2 id="studentDrawerTitle">Student profile</h2>
+        </div>
+        <button type="button" class="action-btn" id="closeStudentDrawer" aria-label="Close drawer"><i class="ti ti-x" aria-hidden="true"></i></button>
+    </div>
+    <div class="drawer-body">
+        <div class="drawer-profile">
+            <span class="drawer-avatar" id="drawerAvatar">AA</span>
+            <div>
+                <h3 id="drawerStudentName">Student Name</h3>
+                <div class="drawer-tag" id="drawerStudentTag">Class / Section</div>
+            </div>
+        </div>
+        <div class="drawer-metrics">
+            <div class="drawer-chip"><span>Present</span><strong id="drawerPresentCount">0</strong></div>
+            <div class="drawer-chip warning"><span>Absent</span><strong id="drawerAbsentCount">0</strong></div>
+            <div class="drawer-chip amber"><span>Leave</span><strong id="drawerLeaveCount">0</strong></div>
+        </div>
+        <div class="drawer-section">
+            <h4>Monthly attendance calendar</h4>
+            <div class="attendance-calendar" id="drawerCalendar" aria-label="Attendance calendar"></div>
+        </div>
+        <div class="drawer-section">
+            <h4>Weekly trend</h4>
+            <canvas id="studentSparklineChart" aria-label="Student attendance sparkline"></canvas>
+        </div>
+    </div>
+    <div class="drawer-footer">
+        <button type="button" class="btn btn-outline" id="downloadStudentReport">Download Student Report</button>
+        <a href="{{ url_for('mark_attendance') }}" class="btn btn-primary" id="markAttendanceShortcut">Mark Attendance</a>
+    </div>
+</aside>
+
+<div class="sr-only" aria-live="polite">
+    {% if report_loaded %}
+        Report loaded with {{ total_students }} students.
+    {% else %}
+        Apply filters above to generate your report.
+    {% endif %}
+</div>
+{% endblock %}

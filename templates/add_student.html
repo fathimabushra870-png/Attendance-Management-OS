@@ -1,0 +1,299 @@
+﻿{% extends 'layout.html' %}
+{% block title %}Add Student - Attendance Management{% endblock %}
+{% block content %}
+<nav class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}">Dashboard</a>
+    <span class="breadcrumb-sep">/</span>
+    <span>Add Student</span>
+</nav>
+
+<section class="page-header">
+    <div>
+        <h1>Create a student profile</h1>
+        <p>Enroll a new student by filling in their essential information. Required fields are marked with a red asterisk.</p>
+    </div>
+</section>
+
+<div class="form-container">
+    <div class="form-card">
+        <form method="POST" id="studentForm" class="student-form">
+            <!-- Section A: Student Identity -->
+            <div class="form-section">
+                <div class="section-header">Student Identity</div>
+                <div class="form-group full-width">
+                    <label for="student_name">
+                        Student Name
+                        <span class="required" aria-label="required">*</span>
+                    </label>
+                    <input 
+                        type="text" 
+                        id="student_name" 
+                        name="student_name" 
+                        class="form-input" 
+                        placeholder="Enter full name"
+                        required 
+                        aria-required="true">
+                    <div class="error-message" id="student_name_error"></div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="roll_number">
+                            Roll Number
+                            <span class="required" aria-label="required">*</span>
+                        </label>
+                        <input 
+                            type="text" 
+                            id="roll_number" 
+                            name="roll_number" 
+                            class="form-input" 
+                            placeholder="e.g., A001"
+                            required 
+                            aria-required="true">
+                        <div class="error-message" id="roll_number_error"></div>
+                    </div>
+                    <div class="form-group">
+                        <label for="date_of_birth">
+                            Date of Birth
+                            <span class="optional">Optional</span>
+                        </label>
+                        <input 
+                            type="date" 
+                            id="date_of_birth" 
+                            name="date_of_birth" 
+                            class="form-input">
+                        <div class="error-message" id="date_of_birth_error"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Divider -->
+            <div class="form-divider"></div>
+
+            <!-- Section B: Academic Details -->
+            <div class="form-section">
+                <div class="section-header">Academic Details</div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="class_name">
+                            Class
+                            <span class="required" aria-label="required">*</span>
+                        </label>
+                        <input 
+                            type="text" 
+                            id="class_name" 
+                            name="class_name" 
+                            class="form-input" 
+                            placeholder="e.g., 10-A"
+                            required 
+                            aria-required="true">
+                        <div class="error-message" id="class_name_error"></div>
+                    </div>
+                    <div class="form-group">
+                        <label for="section">
+                            Section
+                            <span class="required" aria-label="required">*</span>
+                        </label>
+                        <input 
+                            type="text" 
+                            id="section" 
+                            name="section" 
+                            class="form-input" 
+                            placeholder="e.g., A"
+                            required 
+                            aria-required="true">
+                        <div class="error-message" id="section_error"></div>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="academic_year">
+                            Academic Year
+                            <span class="optional">Optional</span>
+                        </label>
+                        <input 
+                            type="text" 
+                            id="academic_year" 
+                            name="academic_year" 
+                            class="form-input" 
+                            placeholder="e.g., 2025-26">
+                    </div>
+                    <div class="form-group">
+                        <label for="gender">
+                            Gender
+                            <span class="optional">Optional</span>
+                        </label>
+                        <select id="gender" name="gender" class="form-input">
+                            <option value="">Select gender</option>
+                            <option value="Male">Male</option>
+                            <option value="Female">Female</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Divider -->
+            <div class="form-divider"></div>
+
+            <!-- Section C: Contact Information -->
+            <div class="form-section">
+                <div class="section-header">Contact Information</div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="parent_name">
+                            Parent / Guardian Name
+                            <span class="optional">Optional</span>
+                        </label>
+                        <input 
+                            type="text" 
+                            id="parent_name" 
+                            name="parent_name" 
+                            class="form-input" 
+                            placeholder="Parent or guardian name">
+                    </div>
+                    <div class="form-group">
+                        <label for="phone">
+                            Phone Number
+                            <span class="optional">Optional</span>
+                        </label>
+                        <input 
+                            type="tel" 
+                            id="phone" 
+                            name="phone" 
+                            class="form-input" 
+                            placeholder="e.g., +91 9876543210">
+                        <div class="error-message" id="phone_error"></div>
+                    </div>
+                </div>
+
+                <div class="form-group full-width">
+                    <label for="email">
+                        Email Address
+                        <span class="optional">Optional</span>
+                    </label>
+                    <input 
+                        type="email" 
+                        id="email" 
+                        name="email" 
+                        class="form-input" 
+                        placeholder="student@example.com">
+                    <div class="error-message" id="email_error"></div>
+                </div>
+            </div>
+
+            <!-- Form Actions -->
+            <div class="form-actions-divider"></div>
+            <div class="form-actions">
+                <button type="reset" class="btn btn-secondary" id="resetBtn">Reset Form</button>
+                <button type="submit" class="btn btn-primary" id="submitBtn">
+                    <span class="btn-text">Save Student</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Toast Notifications -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- Reset Confirmation Modal -->
+<div class="modal-overlay" id="resetModal" style="display: none;">
+    <div class="modal-content">
+        <h3>Clear form?</h3>
+        <p>All entered data will be cleared. This action cannot be undone.</p>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" id="cancelResetBtn">Cancel</button>
+            <button class="btn btn-danger" id="confirmResetBtn">Clear Form</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const form = document.getElementById('studentForm');
+    const resetBtn = document.getElementById('resetBtn');
+    const resetModal = document.getElementById('resetModal');
+    const cancelResetBtn = document.getElementById('cancelResetBtn');
+    const confirmResetBtn = document.getElementById('confirmResetBtn');
+
+    // Reset button with confirmation
+    resetBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        resetModal.style.display = 'flex';
+    });
+
+    cancelResetBtn.addEventListener('click', function() {
+        resetModal.style.display = 'none';
+    });
+
+    confirmResetBtn.addEventListener('click', function() {
+        form.reset();
+        document.querySelectorAll('.error-message').forEach(el => el.textContent = '');
+        resetModal.style.display = 'none';
+    });
+
+    // Form submission
+    form.addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        // Clear previous errors
+        document.querySelectorAll('.error-message').forEach(el => el.textContent = '');
+        
+        // Validate
+        let hasErrors = false;
+        const studentName = document.getElementById('student_name').value.trim();
+        const rollNumber = document.getElementById('roll_number').value.trim();
+        const className = document.getElementById('class_name').value.trim();
+        const section = document.getElementById('section').value.trim();
+        const phone = document.getElementById('phone').value.trim();
+        const email = document.getElementById('email').value.trim();
+
+        if (!studentName) {
+            showError('student_name_error', 'Student name is required');
+            hasErrors = true;
+        }
+
+        if (!rollNumber) {
+            showError('roll_number_error', 'Roll number is required');
+            hasErrors = true;
+        }
+
+        if (!className) {
+            showError('class_name_error', 'Class is required');
+            hasErrors = true;
+        }
+
+        if (!section) {
+            showError('section_error', 'Section is required');
+            hasErrors = true;
+        }
+
+        if (phone && !/^\+?[\d\s\-()]+$/.test(phone)) {
+            showError('phone_error', 'Invalid phone number format');
+            hasErrors = true;
+        }
+
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            showError('email_error', 'Invalid email format');
+            hasErrors = true;
+        }
+
+        if (!hasErrors) {
+            form.submit();
+        }
+    });
+
+    function showError(elementId, message) {
+        const errorEl = document.getElementById(elementId);
+        if (errorEl) {
+            errorEl.textContent = message;
+            errorEl.classList.add('show');
+        }
+    }
+});
+</script>
+{% endblock %}

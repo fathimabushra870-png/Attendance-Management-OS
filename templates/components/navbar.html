@@ -1,0 +1,29 @@
+<div class="topbar">
+    <div class="topbar-left">
+        <button id="mobileMenuButton" class="topbar-icon-btn" type="button" aria-label="Toggle sidebar">
+            <i class="fas fa-bars"></i>
+        </button>
+        <div class="topbar-date">
+            <i class="fas fa-calendar-days"></i>
+            <div class="topbar-date-meta">
+                <span>Today</span>
+                <strong id="topbarDate">Loading date...</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="topbar-right">
+        <button class="topbar-icon-btn notification-button" type="button" aria-label="Notifications">
+            <i class="fas fa-bell"></i>
+            <span class="badge">3</span>
+        </button>
+        <div class="topbar-user-chip">
+            <span class="avatar">{{ session.get('admin_name', 'A')[0] }}</span>
+            <div class="topbar-user-text">
+                <strong>Hello, {{ session.get('admin_name', 'Administrator') }}</strong>
+                <span>Administrator</span>
+            </div>
+        </div>
+        <a href="{{ url_for('download_report') }}" class="btn btn-secondary">Download Report</a>
+    </div>
+</div>

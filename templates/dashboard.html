@@ -1,0 +1,182 @@
+﻿{% extends 'layout.html' %}
+{% block title %}Dashboard - Attendance Management{% endblock %}
+{% block content %}
+{% set present_rate = (present_today * 100 / total_students)|round(1) if total_students else 0 %}
+{% set absent_rate = (absent_today * 100 / total_students)|round(1) if total_students else 0 %}
+
+<section class="dashboard-hero">
+    <div>
+        <p class="eyebrow">Attendance Overview</p>
+        <h1>Welcome back, {{ session.get('admin_name', 'Administrator') }}.</h1>
+        <p>Monitor daily attendance across classes and review school performance at a glance.</p>
+    </div>
+</section>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon classes"><i class="fas fa-user-graduate"></i></div>
+        <div>
+            <p class="stat-label">Total Students</p>
+            <h3>{{ total_students }}</h3>
+            <p class="stat-detail">Active students enrolled across all classes.</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon success"><i class="fas fa-chalkboard-teacher"></i></div>
+        <div>
+            <p class="stat-label">Total Classes</p>
+            <h3>{{ total_classes }}</h3>
+            <p class="stat-detail">Distinct class and section groups.</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon present"><i class="fas fa-user-check"></i></div>
+        <div>
+            <p class="stat-label">Present Today</p>
+            <h3>{{ present_today }}</h3>
+            <p class="stat-detail"><span class="status-pill status-present">{{ present_rate }}%</span> of rostered students</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon danger"><i class="fas fa-user-times"></i></div>
+        <div>
+            <p class="stat-label">Absent Today</p>
+            <h3>{{ absent_today }}</h3>
+            <p class="stat-detail"><span class="status-pill status-absent">{{ absent_rate }}%</span> attendance gap</p>
+        </div>
+    </div>
+</div>
+
+<!-- Inject dashboard data for client-side charts -->
+<script>
+    window.dashboardData = {{ dashboard_json|safe }};
+</script>
+
+<div class="overview-grid">
+    <section class="chart-card">
+        <div class="card-header">
+            <h3>Attendance Trend</h3>
+            <select class="period-select" aria-label="Select period">
+                <option>This Week</option>
+                <option>This Month</option>
+                <option>Last 30 Days</option>
+            </select>
+        </div>
+        <div class="chart-canvas-wrap">
+            <canvas id="attendanceOverviewChart" aria-label="Attendance overview chart" role="img"></canvas>
+        </div>
+    </section>
+
+    <section class="chart-card">
+        <div class="card-header">
+            <h3>Class Attendance</h3>
+        </div>
+        <div class="donut-summary">
+            <div class="chart-canvas-wrap" style="width: 220px; height: 220px;">
+                <canvas id="attendanceByClassChart" aria-label="Attendance by class chart" role="img"></canvas>
+            </div>
+            <strong>{{ present_rate }}%</strong>
+            <span class="stat-detail">Average class attendance this week</span>
+        </div>
+        <div class="donut-legend">
+            {% for item in class_breakdown %}
+            <div class="donut-legend-item"><span><span class="legend-dot" style="background: {{ item.color }};"></span>{{ item.label }}</span><strong>{{ item.value }}%</strong></div>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+
+<div class="bottom-grid">
+    <section class="glass-card">
+        <div class="card-header">
+            <h3>Recent Activities</h3>
+            <a href="#" class="view-all">View All</a>
+        </div>
+        <div class="activity-list">
+            <div class="activity-item">
+                <div class="activity-icon"><i class="fas fa-clipboard-check"></i></div>
+                <div class="activity-text">
+                    <p class="activity-title">Attendance updated for Class 10-A</p>
+                    <p class="activity-time">2 min ago</p>
+                </div>
+            </div>
+            <div class="activity-item">
+                <div class="activity-icon"><i class="fas fa-user-plus"></i></div>
+                <div class="activity-text">
+                    <p class="activity-title">New student profile created</p>
+                    <p class="activity-time">9:15 AM</p>
+                </div>
+            </div>
+            <div class="activity-item">
+                <div class="activity-icon"><i class="fas fa-file-alt"></i></div>
+                <div class="activity-text">
+                    <p class="activity-title">Monthly attendance report downloaded</p>
+                    <p class="activity-time">Yesterday</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="glass-card">
+        <div class="card-header">
+            <h3>Quick Actions</h3>
+        </div>
+        <div class="quick-actions-compact">
+            <a href="{{ url_for('add_student') }}" class="action-card">
+                <i class="fas fa-user-plus"></i>
+                <span>Add Student</span>
+            </a>
+            <a href="{{ url_for('mark_attendance') }}" class="action-card">
+                <i class="fas fa-clipboard-list"></i>
+                <span>Mark Attendance</span>
+            </a>
+            <a href="{{ url_for('attendance_records') }}" class="action-card">
+                <i class="fas fa-history"></i>
+                <span>Attendance Records</span>
+            </a>
+            <a href="{{ url_for('reports') }}" class="action-card">
+                <i class="fas fa-file-pdf"></i>
+                <span>Reports</span>
+            </a>
+        </div>
+    </section>
+</div>
+
+<section class="glass-card">
+    <div class="card-header">
+        <h3>Recent Student Attendance</h3>
+        <a href="{{ url_for('attendance_records') }}" class="view-all">View All</a>
+    </div>
+    <div class="table-wrap compact-table">
+        <table class="styled-table">
+            <thead>
+                <tr>
+                    <th>Student</th>
+                    <th>Class</th>
+                    <th>Section</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if recent_attendance %}
+                    {% for record in recent_attendance[:6] %}
+                    <tr>
+                        <td>{{ record.student.student_name }}</td>
+                        <td>{{ record.class_name }}</td>
+                        <td>{{ record.section }}</td>
+                        <td>{{ record.attendance_date.strftime('%b %d, %Y') }}</td>
+                        <td><span class="status-pill status-{{ record.status }}">{{ record.status.title() }}</span></td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="5" style="text-align:center; padding: 36px 18px; color:#6B7A99;">No attendance records available yet. Start by marking attendance for a class to populate this report.</td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+    <p class="table-footer">Showing {{ [recent_attendance|length, 6]|min }} of {{ recent_attendance|length }} records</p>
+</section>
+{% endblock %}

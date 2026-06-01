@@ -1,0 +1,43 @@
+﻿<aside class="sidebar">
+    <div class="brand-panel">
+        <div class="brand-mark"><i class="fas fa-school"></i></div>
+        <div class="brand-copy">
+            <span class="brand-name">Attendance OS</span>
+            <span class="brand-subtitle">Admin Dashboard</span>
+        </div>
+    </div>
+
+    <nav class="sidebar-menu">
+        <a href="{{ url_for('dashboard') }}" class="sidebar-link {% if request.endpoint == 'dashboard' %}active{% endif %}">
+            <span class="sidebar-icon"><i class="fas fa-chart-pie"></i></span>
+            <span>Dashboard</span>
+        </a>
+        <a href="{{ url_for('add_student') }}" class="sidebar-link {% if request.endpoint == 'add_student' %}active{% endif %}">
+            <span class="sidebar-icon"><i class="fas fa-user-plus"></i></span>
+            <span>Add Student</span>
+        </a>
+        <a href="{{ url_for('manage_students') }}" class="sidebar-link {% if request.endpoint == 'manage_students' %}active{% endif %}">
+            <span class="sidebar-icon"><i class="fas fa-users"></i></span>
+            <span>Manage Students</span>
+        </a>
+        <a href="{{ url_for('mark_attendance') }}" class="sidebar-link {% if request.endpoint == 'mark_attendance' %}active{% endif %}">
+            <span class="sidebar-icon"><i class="fas fa-clipboard-list"></i></span>
+            <span>Mark Attendance</span>
+        </a>
+        <a href="{{ url_for('attendance_records') }}" class="sidebar-link {% if request.endpoint == 'attendance_records' %}active{% endif %}">
+            <span class="sidebar-icon"><i class="fas fa-history"></i></span>
+            <span>Attendance Records</span>
+        </a>
+        <a href="{{ url_for('reports') }}" class="sidebar-link {% if request.endpoint == 'reports' %}active{% endif %}">
+            <span class="sidebar-icon"><i class="fas fa-file-alt"></i></span>
+            <span>Reports</span>
+        </a>
+    </nav>
+
+    <div class="sidebar-footer">
+        <a href="{{ url_for('logout') }}" class="sidebar-link sidebar-link-logout">
+            <span class="sidebar-icon"><i class="fas fa-sign-out-alt"></i></span>
+            <span>Logout</span>
+        </a>
+    </div>
+</aside>

@@ -1,0 +1,86 @@
+{% extends 'layout.html' %}
+{% block title %}Attendance Report — Attendance Management{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Attendance Reports</p>
+        <h1>Track student performance by class and section.</h1>
+        <p>Filter attendance summaries and export polished reports for administrators and faculty.</p>
+    </div>
+    <div class="page-meta">
+        <span class="pill">Reports</span>
+        <span class="pill pill-soft">Analytics</span>
+    </div>
+</section>
+
+<div class="glass-card report-panel">
+    <div class="panel-header">
+        <p class="eyebrow">Filter Summary</p>
+        <div class="toolbar-actions">
+            <button onclick="window.print()" class="btn btn-warning">Print</button>
+            <button onclick="exportTableToCSV('attendance_report.csv', 'reportTable')" class="btn btn-secondary">Export CSV</button>
+        </div>
+    </div>
+
+    <form method="GET" class="filter-grid">
+        <div class="field">
+            <label for="class_name">Class</label>
+            <select id="class_name" name="class_name">
+                <option value="">All Classes</option>
+                {% for class_name in class_names %}
+                <option value="{{ class_name }}" {% if class_name == selected_class %}selected{% endif %}>{{ class_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field">
+            <label for="section">Section</label>
+            <select id="section" name="section">
+                <option value="">All Sections</option>
+                {% for section in section_names %}
+                <option value="{{ section }}" {% if section == selected_section %}selected{% endif %}>{{ section }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="filter-actions">
+            <button type="submit" class="btn btn-secondary">Filter</button>
+        </div>
+    </form>
+
+    <div class="table-wrap">
+        <table id="reportTable" class="styled-table">
+            <thead>
+                <tr>
+                    <th>Roll No.</th>
+                    <th>Student</th>
+                    <th>Email</th>
+                    <th>Class</th>
+                    <th>Section</th>
+                    <th>Present</th>
+                    <th>Absent</th>
+                    <th>Leave</th>
+                    <th>Attendance %</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in report_rows %}
+                <tr>
+                    <td>{{ row.student.roll_number }}</td>
+                    <td>{{ row.student.name }}</td>
+                    <td>{{ row.student.email }}</td>
+                    <td>{{ row.student.class_name }}</td>
+                    <td>{{ row.student.section }}</td>
+                    <td>{{ row.present }}</td>
+                    <td>{{ row.absent }}</td>
+                    <td>{{ row.leave }}</td>
+                    <td>{{ row.percentage }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="9" class="empty-state">No report data available.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,166 @@
+﻿{% extends 'layout.html' %}
+{% block title %}Mark Attendance - Attendance Management{% endblock %}
+{% block content %}
+<section class="page-heading attendance-header">
+    <div>
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+            <a href="{{ url_for('dashboard') }}">Dashboard</a>
+            <span aria-hidden="true">→</span>
+            <span>Mark Attendance</span>
+        </nav>
+        <h1>Mark Attendance</h1>
+        <p>Select class and section to load and record student attendance.</p>
+    </div>
+</section>
+
+<div class="attendance-page">
+    <div class="panel-card filter-card">
+        {% if error %}
+        <div class="banner banner-warning">{{ error }}</div>
+        {% endif %}
+
+        {% if attendance_exists and not edit_mode %}
+        <div class="banner banner-success attendance-banner">
+            <div>Attendance already recorded.</div>
+            <a href="{{ url_for('mark_attendance', class_name=selected_class, section=selected_section, attendance_date=attendance_date.isoformat(), edit=1) }}" class="btn btn-outline btn-small">Edit</a>
+        </div>
+        {% endif %}
+
+        <form method="GET" class="attendance-filter-form" novalidate>
+            <div class="filter-grid attendance-filter-grid">
+                <div class="form-group">
+                    <label for="class_name">Class</label>
+                    <select id="class_name" name="class_name" class="input-field" aria-label="Select class">
+                        <option value="">Select class</option>
+                        {% for class_name in classes %}
+                        <option value="{{ class_name }}" {% if selected_class == class_name %}selected{% endif %}>{{ class_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="section">Section</label>
+                    <select id="section" name="section" class="input-field" aria-label="Select section" {% if not selected_class %}disabled{% endif %}>
+                        <option value="">Select section</option>
+                        {% for section in sections %}
+                        <option value="{{ section }}" {% if selected_section == section %}selected{% endif %}>{{ section }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group date-group">
+                    <label for="attendance_date">Date</label>
+                    <div class="input-with-icon">
+                        <input type="date" id="attendance_date" name="attendance_date" class="input-field" value="{{ attendance_date }}" aria-label="Select attendance date">
+                        <span class="input-icon" aria-hidden="true">📅</span>
+                    </div>
+                </div>
+            </div>
+            <div class="form-actions filter-actions right-align">
+                <button type="submit" class="btn btn-primary attendance-load-button" {% if not selected_class or not selected_section %}disabled{% endif %}>Load Students</button>
+            </div>
+        </form>
+    </div>
+
+    {% if not students and selected_class and selected_section %}
+    <div class="panel-card attendance-empty-state">
+        <div class="empty-state-icon">📋</div>
+        <div>
+            <h2>No student list available yet</h2>
+            <p>There are no enrolled students for this class and section. Please verify the selection or add students first.</p>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if students %}
+    {% set read_only = attendance_exists and not edit_mode %}
+    <section class="attendance-summary-bar">
+        <div class="metric-chip">
+            <span>Total students</span>
+            <strong>{{ students|length }}</strong>
+        </div>
+        <div class="metric-chip metric-chip-success">
+            <span>Present</span>
+            <strong>{{ present_count }}</strong>
+        </div>
+        <div class="metric-chip metric-chip-danger">
+            <span>Absent</span>
+            <strong>{{ absent_count }}</strong>
+        </div>
+    </section>
+
+    <div class="panel-card attendance-table-panel">
+        <div class="attendance-actions">
+            <div class="bulk-actions">
+                <button type="button" id="markAllPresent" class="btn btn-outline btn-small">Mark All Present</button>
+                <button type="button" id="markAllAbsent" class="btn btn-outline btn-small">Mark All Absent</button>
+            </div>
+            <div class="table-search">
+                <div class="input-with-icon">
+                    <input type="search" id="attendanceSearch" class="input-field" placeholder="Search by name or roll number" aria-label="Search students">
+                    <span class="input-icon" aria-hidden="true">🔍</span>
+                </div>
+            </div>
+        </div>
+
+        <form method="POST" class="attendance-form" novalidate>
+            <input type="hidden" name="class_name" value="{{ selected_class }}">
+            <input type="hidden" name="section" value="{{ selected_section }}">
+            <input type="hidden" name="attendance_date" value="{{ attendance_date }}">
+
+            <div class="table-wrap attendance-table-wrap">
+                <table class="styled-table attendance-table" aria-describedby="attendanceTableDescription">
+                    <caption id="attendanceTableDescription" class="sr-only">Students list for marking attendance</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Roll No.</th>
+                            <th scope="col">Student</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Remarks</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for student in students %}
+                        {% set attendance = attendance_map.get(student.id) %}
+                        {% set status_value = attendance.status if attendance else 'present' %}
+                        <tr class="attendance-row" data-student-name="{{ student.student_name|lower }}" data-student-roll="{{ student.roll_number|lower }}">
+                            <td class="roll-cell">{{ student.roll_number }}</td>
+                            <td>
+                                <div class="student-details">
+                                    <div class="avatar">{{ student.student_name.split(' ')[0][0] }}{{ student.student_name.split(' ')[-1][0] if student.student_name.split(' ')|length > 1 else '' }}</div>
+                                    <div>
+                                        <strong>{{ student.student_name }}</strong>
+                                        <div class="student-meta">Class {{ student.class_name }} · Section {{ student.section }}</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="status-control" role="group" aria-label="Attendance status for {{ student.student_name }}">
+                                    <input type="hidden" name="status_{{ student.id }}" class="attendance-status" value="{{ status_value }}">
+                                    <button type="button" class="status-pill status-present{% if status_value == 'present' %} active{% endif %}" data-status="present" {% if read_only %}disabled{% endif %}>Present</button>
+                                    <button type="button" class="status-pill status-absent{% if status_value == 'absent' %} active{% endif %}" data-status="absent" {% if read_only %}disabled{% endif %}>Absent</button>
+                                </div>
+                            </td>
+                            <td>
+                                <input type="text" name="remarks_{{ student.id }}" class="input-field remarks-field" placeholder="Add remarks" {% if read_only %}disabled{% endif %}>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="form-actions right-align attendance-save-row">
+                {% if read_only %}
+                <button type="button" class="btn btn-secondary btn-small" disabled>Save Attendance</button>
+                {% else %}
+                <button type="submit" class="btn btn-primary btn-large">Save Attendance</button>
+                {% endif %}
+            </div>
+
+            <div class="banner banner-warning unsaved-banner" aria-live="polite" hidden>
+                You have unsaved changes. Don’t leave before saving.
+            </div>
+        </form>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

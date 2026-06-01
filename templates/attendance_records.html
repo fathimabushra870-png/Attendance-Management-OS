@@ -1,0 +1,300 @@
+﻿{% extends 'layout.html' %}
+{% block title %}Attendance Records — Attendance Management{% endblock %}
+{% block content %}
+<section class="page-heading attendance-header records-header">
+    <div>
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+            <a href="{{ url_for('dashboard') }}">Dashboard</a>
+            <span aria-hidden="true">→</span>
+            <span>Attendance Records</span>
+        </nav>
+        <h1>Attendance Records</h1>
+        <p>Search and filter historical attendance entries by date, class, section, or student.</p>
+    </div>
+    <div class="records-header-metrics">
+        <div class="metric-pill">
+            <span>Total Records</span>
+            <strong>{{ total_records }}</strong>
+        </div>
+        <div class="metric-pill metric-present">
+            <span>Present Today</span>
+            <strong>{{ today_present }}</strong>
+        </div>
+        <div class="metric-pill metric-absent">
+            <span>Absent Today</span>
+            <strong>{{ today_absent }}</strong>
+        </div>
+    </div>
+</section>
+
+<div class="attendance-records-page">
+    <div class="panel-card records-filter-card">
+        <div class="filter-card-header">
+            <div class="filter-label">
+                <i class="ti ti-filter" aria-hidden="true"></i>
+                <span>Filter Records</span>
+            </div>
+            <div class="report-dropdown">
+                <button type="button" class="btn btn-outline report-button" id="downloadReportButton" aria-expanded="false">
+                    <i class="ti ti-download" aria-hidden="true"></i>
+                    Download Report
+                </button>
+                <div class="report-menu hidden" id="reportMenu">
+                    <button type="button" class="report-menu-item" id="exportCsvButton">Export as CSV</button>
+                    <button type="button" class="report-menu-item" id="exportPdfButton">Export as PDF</button>
+                </div>
+            </div>
+        </div>
+
+        <form id="filterForm" method="GET" class="attendance-filter-form" novalidate>
+            <input type="hidden" id="selectedRange" name="range" value="{{ selected_range }}">
+            <div class="filter-chips">
+                <button type="button" class="chip{% if selected_range == 'today' %} active{% endif %}" data-range="today">Today</button>
+                <button type="button" class="chip{% if selected_range == 'week' %} active{% endif %}" data-range="week">This Week</button>
+                <button type="button" class="chip{% if selected_range == 'month' %} active{% endif %}" data-range="month">This Month</button>
+                <button type="button" class="chip{% if selected_range == 'custom' %} active{% endif %}" data-range="custom">Custom</button>
+            </div>
+
+            <div class="records-filter-grid attendance-filter-grid">
+                <div class="field">
+                    <label for="date_from">From</label>
+                    <input type="date" id="date_from" name="date_from" class="input-field" value="{{ date_from }}" aria-label="From date">
+                </div>
+                <div class="field">
+                    <label for="date_to">To</label>
+                    <input type="date" id="date_to" name="date_to" class="input-field" value="{{ date_to }}" aria-label="To date">
+                </div>
+                <div class="field">
+                    <label for="class_name">Class</label>
+                    <select id="class_name" name="class" class="input-field" aria-label="Select class">
+                        <option value="">All Classes</option>
+                        {% for class_name in classes %}
+                        <option value="{{ class_name }}" {% if class_name == selected_class %}selected{% endif %}>{{ class_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="section">Section</label>
+                    <select id="section" name="section" class="input-field" aria-label="Select section" {% if not selected_class %}disabled{% endif %}>
+                        <option value="">All Sections</option>
+                        {% for section in sections %}
+                        <option value="{{ section }}" {% if section == selected_section %}selected{% endif %}>{{ section }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="filter-row-bottom">
+                <div class="field field-wide">
+                    <label for="student">Student name</label>
+                    <div class="input-with-icon search-input-wrap">
+                        <i class="ti ti-search" aria-hidden="true"></i>
+                        <input type="text" id="student" name="student" class="input-field" value="{{ student_search }}" placeholder="Search by name" aria-label="Search student name" list="studentSuggestions">
+                        <button type="button" class="input-clear hidden" id="clearStudentSearch" aria-label="Clear student search">
+                            <i class="ti ti-x" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <datalist id="studentSuggestions">
+                        {% for name in student_names %}
+                        <option value="{{ name }}"></option>
+                        {% endfor %}
+                    </datalist>
+                </div>
+                <div class="filter-actions bottom-actions">
+                    {% if active_filters > 0 %}
+                    <button type="button" class="btn btn-ghost" id="resetFilters">Clear all filters</button>
+                    {% endif %}
+                    <button type="submit" class="btn btn-primary filter-button">
+                        Filter
+                        {% if active_filters > 0 %}
+                        <span class="filter-badge">{{ active_filters }} active</span>
+                        {% endif %}
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <div class="panel-card records-results-card">
+        <div class="results-toolbar records-results-toolbar">
+            <div class="results-summary">Showing {{ show_start }}–{{ show_end }} of {{ total_records }} records</div>
+            <div class="results-controls">
+                <label class="rows-per-page">
+                    Results per page
+                    <select name="per_page" id="perPageSelect" class="rows-select" aria-label="Results per page">
+                        <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option>
+                        <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
+                        <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
+                    </select>
+                </label>
+                <div class="pagination-controls" aria-label="Pagination">
+                    <button type="button" class="pagination-btn" id="paginationPrev" {% if page <= 1 %}disabled{% endif %}>Prev</button>
+                    <div class="pagination-pills" id="paginationPills">
+                        {% for page_number in range(1, page_count + 1) %}
+                            <button type="button" class="pagination-pill{% if page_number == page %} active{% endif %}" data-page="{{ page_number }}">{{ page_number }}</button>
+                        {% endfor %}
+                    </div>
+                    <button type="button" class="pagination-btn" id="paginationNext" {% if page >= page_count %}disabled{% endif %}>Next</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="bulk-action-bar hidden" id="bulkActionBar">
+            <span id="bulkSelectionCount">0 selected</span>
+            <div class="bulk-actions-menu">
+                <button type="button" class="btn btn-outline" id="exportSelected">Export Selected</button>
+                <button type="button" class="btn btn-outline" id="changeStatusSelected">Change Status</button>
+                <button type="button" class="btn btn-ghost" id="clearSelection">Clear Selection</button>
+            </div>
+        </div>
+
+        <div class="table-wrap records-table-wrap">
+            <table id="attendanceTable" class="styled-table records-table">
+                <thead>
+                    <tr>
+                        <th><input type="checkbox" id="selectAllRows" class="checkbox-main" aria-label="Select all records"></th>
+                        <th>Student</th>
+                        <th class="sortable-column">Roll # <i class="ti ti-chevron-up-down sort-icon" aria-hidden="true"></i></th>
+                        <th class="sortable-column">Class <i class="ti ti-chevron-up-down sort-icon" aria-hidden="true"></i></th>
+                        <th class="sortable-column">Section</th>
+                        <th class="sortable-column">Date <i class="ti ti-chevron-up-down sort-icon" aria-hidden="true"></i></th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if records %}
+                        {% for record in records %}
+                        <tr class="record-row" data-record-id="{{ record.id }}" data-student-name="{{ record.student.student_name }}" data-roll-number="{{ record.student.roll_number }}" data-class="{{ record.class_name }}" data-section="{{ record.section }}" data-date="{{ record.attendance_date.isoformat() }}" data-status="{{ record.status }}" data-remarks="{{ record.remarks or '' }}" data-marked-by="{{ record.marked_by or 'Unknown' }}" data-timestamp="{{ record.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}">
+                            <td><input type="checkbox" class="checkbox-row" aria-label="Select record"></td>
+                            <td>
+                                <div class="student-lead">
+                                    <span class="avatar avatar-small">{{ record.student.student_name.split(' ')[0][0] }}{{ record.student.student_name.split(' ')[-1][0] if record.student.student_name.split(' ')|length > 1 else '' }}</span>
+                                    <div>
+                                        <div class="student-name">{{ record.student.student_name }}</div>
+                                        <div class="student-roll">Roll {{ record.student.roll_number }}</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>{{ record.student.roll_number }}</td>
+                            <td>{{ record.class_name }}</td>
+                            <td>{{ record.section }}</td>
+                            <td>{{ record.attendance_date.strftime('%Y-%m-%d') }}</td>
+                            <td>
+                                <span class="status-pill status-{{ record.status }}">{{ record.status.title() }}</span>
+                            </td>
+                            <td>
+                                <button type="button" class="btn btn-outline btn-small action-view" data-action="view">View</button>
+                                <button type="button" class="btn btn-secondary btn-small action-edit" data-action="edit">Edit</button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="8">
+                                <div class="empty-state empty-state-container">
+                                    <span class="empty-icon">📄</span>
+                                    <h3>No records found</h3>
+                                    <p>Try adjusting your filters to expand your search.</p>
+                                    <button type="button" class="btn btn-ghost" id="clearFiltersFallback">Clear all filters</button>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="drawer-overlay hidden" id="drawerOverlay"></div>
+<div class="drawer drawer-panel hidden" id="viewDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <div class="drawer-header">
+        <div>
+            <p class="drawer-label">Record details</p>
+            <h2 id="drawerTitle">View attendance</h2>
+        </div>
+        <button type="button" class="action-btn" id="closeViewDrawer" aria-label="Close drawer"><i class="ti ti-x" aria-hidden="true"></i></button>
+    </div>
+    <div class="drawer-body">
+        <div class="drawer-profile">
+            <span class="avatar drawer-avatar" id="drawerAvatar">AB</span>
+            <div>
+                <h3 id="drawerStudentName">Student Name</h3>
+                <p id="drawerStudentRoll" class="text-muted">Roll #</p>
+            </div>
+        </div>
+        <div class="drawer-grid">
+            <div>
+                <span class="drawer-label-small">Class</span>
+                <p id="drawerClass"></p>
+            </div>
+            <div>
+                <span class="drawer-label-small">Section</span>
+                <p id="drawerSection"></p>
+            </div>
+            <div>
+                <span class="drawer-label-small">Date</span>
+                <p id="drawerDate"></p>
+            </div>
+            <div>
+                <span class="drawer-label-small">Time</span>
+                <p id="drawerTime"></p>
+            </div>
+            <div>
+                <span class="drawer-label-small">Status</span>
+                <p id="drawerStatus"></p>
+            </div>
+            <div>
+                <span class="drawer-label-small">Last modified</span>
+                <p id="drawerModified"></p>
+            </div>
+        </div>
+        <div class="drawer-section">
+            <span class="drawer-label-small">Remarks</span>
+            <p id="drawerRemarks">-</p>
+        </div>
+    </div>
+</div>
+
+<div class="drawer drawer-panel hidden" id="editDrawer" role="dialog" aria-modal="true" aria-labelledby="editDrawerTitle">
+    <form id="editRecordForm" method="POST" class="drawer-body drawer-form">
+        <div class="drawer-header">
+            <div>
+                <p class="drawer-label">Edit record</p>
+                <h2 id="editDrawerTitle">Update attendance</h2>
+            </div>
+            <button type="button" class="action-btn" id="closeEditDrawer" aria-label="Close drawer"><i class="ti ti-x" aria-hidden="true"></i></button>
+        </div>
+        <div class="drawer-profile">
+            <span class="avatar drawer-avatar" id="editDrawerAvatar">AB</span>
+            <div>
+                <h3 id="editDrawerStudentName">Student Name</h3>
+                <p id="editDrawerStudentRoll" class="text-muted">Roll #</p>
+            </div>
+        </div>
+        <div class="drawer-grid">
+            <div>
+                <label class="drawer-label-small" for="editStatus">Status</label>
+                <select id="editStatus" name="status" class="input-field">
+                    <option value="present">Present</option>
+                    <option value="absent">Absent</option>
+                    <option value="leave">Late</option>
+                </select>
+            </div>
+            <div>
+                <label class="drawer-label-small" for="editDate">Date</label>
+                <input type="date" id="editDate" name="attendance_date" class="input-field">
+            </div>
+        </div>
+        <div class="drawer-section">
+            <label class="drawer-label-small" for="editRemarks">Remarks</label>
+            <textarea id="editRemarks" name="remarks" class="input-field" rows="4" placeholder="Add notes or follow-up details"></textarea>
+        </div>
+        <div class="drawer-actions">
+            <button type="button" class="btn btn-ghost" id="cancelEdit">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

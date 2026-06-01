@@ -1,0 +1,54 @@
+{% extends 'layout.html' %}
+{% block title %}Edit Attendance — Attendance Management{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Edit Record</p>
+        <h1>Update attendance details</h1>
+        <p>Make corrections before finalizing attendance for the selected student.</p>
+    </div>
+</section>
+
+<div class="glass-card" style="max-width: 760px; margin: 32px auto 0; padding: 32px;">
+    {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+    <form method="POST" class="form-grid">
+        <div class="form-group floating full-width">
+            <input type="text" id="student_name" name="student_name" value="{{ record.student.student_name }}" placeholder=" " disabled>
+            <label for="student_name">Student Name</label>
+        </div>
+        <div class="form-group floating full-width">
+            <input type="text" id="roll_number" name="roll_number" value="{{ record.student.roll_number }}" placeholder=" " disabled>
+            <label for="roll_number">Roll Number</label>
+        </div>
+        <div class="form-group floating full-width">
+            <input type="text" id="class_name" name="class_name" value="{{ record.class_name }}" placeholder=" " disabled>
+            <label for="class_name">Class</label>
+        </div>
+        <div class="form-group floating full-width">
+            <input type="text" id="section" name="section" value="{{ record.section }}" placeholder=" " disabled>
+            <label for="section">Section</label>
+        </div>
+        <div class="form-group floating full-width">
+            <input type="date" id="attendance_date" name="attendance_date" value="{{ record.attendance_date.strftime('%Y-%m-%d') }}" required>
+            <label for="attendance_date">Date</label>
+        </div>
+        <div class="form-group floating full-width">
+            <select id="status" name="status" required>
+                <option value="present" {% if record.status == 'present' %}selected{% endif %}>Present</option>
+                <option value="absent" {% if record.status == 'absent' %}selected{% endif %}>Absent</option>
+                <option value="leave" {% if record.status == 'leave' %}selected{% endif %}>Leave</option>
+            </select>
+            <label for="status">Status</label>
+        </div>
+        <div class="form-actions full-width">
+            <button type="submit" class="btn btn-primary">Update Record</button>
+            <a href="{{ url_for('attendance_records') }}" class="btn btn-secondary">Cancel</a>
+        </div>
+    </form>
+    <form method="POST" action="{{ url_for('delete_attendance', attendance_id=record.id) }}" style="margin-top: 16px; text-align: right;">
+        <button type="submit" class="btn btn-danger">Delete Attendance</button>
+    </form>
+</div>
+{% endblock %}

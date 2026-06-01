@@ -1,0 +1,61 @@
+{% extends 'layout.html' %}
+{% block title %}{{ class_name }} / {{ section }} — Attendance Management{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Class & Section Details</p>
+        <h1>{{ class_name }} — Section {{ section }}</h1>
+        <p>Review all students registered in this class and section, including today's attendance status.</p>
+    </div>
+    <div class="page-meta">
+        <span class="pill">{{ students|length }} students</span>
+        <span class="pill pill-soft">{{ today.strftime('%B %d, %Y') }}</span>
+    </div>
+</section>
+
+<div class="glass-card">
+    <div class="table-wrap">
+        <table class="styled-table">
+            <thead>
+                <tr>
+                    <th>Roll No.</th>
+                    <th>Student</th>
+                    <th>Email</th>
+                    <th>Status Today</th>
+                    <th>Remarks</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for student in students %}
+                {% set attendance = attendance_map.get(student.id) %}
+                <tr>
+                    <td>{{ student.roll_number }}</td>
+                    <td>{{ student.student_name }}</td>
+                    <td>{{ student.phone or '-' }}</td>
+                    <td>
+                        {% if attendance %}
+                        <span class="status-pill status-{{ attendance.status }}">{{ attendance.status.title() }}</span>
+                        {% else %}
+                        <span class="status-pill status-absent">Not marked</span>
+                        {% endif %}
+                    </td>
+                    <td>-</td>
+                    <td>
+                        <a class="btn btn-warning small" href="{{ url_for('mark_attendance', class_name=class_name, section=section) }}">Mark / Edit</a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="empty-state">No students found in this class and section.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="form-actions" style="justify-content: flex-end; margin-top: 16px;">
+        <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+        <a href="{{ url_for('mark_attendance', class_name=class_name, section=section) }}" class="btn btn-primary">Mark Attendance</a>
+    </div>
+</div>
+{% endblock %}

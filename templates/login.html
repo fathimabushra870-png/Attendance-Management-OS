@@ -1,0 +1,40 @@
+﻿{% extends 'layout.html' %}
+{% block title %}Login - Attendance Management{% endblock %}
+{% block navbar %}{% endblock %}
+{% block content %}
+<div class="login-shell">
+    <div class="login-card">
+        <div class="login-brand">
+            <div class="brand-mark brand-mark-large">AMS</div>
+            <div>
+                <h1>Admin Login</h1>
+                <p>Enter your credentials to manage attendance and students.</p>
+            </div>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="alert alert-error">
+            {% for category, message in messages %}
+            <p>{{ message }}</p>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        <form method="POST" class="form-card">
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" placeholder="admin" required>
+            </div>
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" placeholder="••••••••" required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">Login</button>
+        </form>
+
+        <p class="login-note">Demo credentials: <strong>admin / admin123</strong></p>
+    </div>
+</div>
+{% endblock %}

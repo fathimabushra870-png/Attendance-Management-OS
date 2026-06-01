@@ -1,0 +1,359 @@
+﻿{% extends 'layout.html' %}
+{% block title %}Manage Students - Attendance Management{% endblock %}
+{% block content %}
+<nav class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}">Dashboard</a>
+    <span class="breadcrumb-sep">/</span>
+    <span>Manage Students</span>
+</nav>
+
+<section class="page-header-row">
+    <div>
+        <h1>Manage students</h1>
+        <p>Search, filter, and edit student records across all classes.</p>
+    </div>
+    <div class="header-stats">
+        <div class="stat-chip">
+            <span class="stat-label">Total Students</span>
+            <strong>{{ students|length }}</strong>
+        </div>
+        <div class="stat-chip">
+            <span class="stat-label">Total Classes</span>
+            <strong>{{ classes|length }}</strong>
+        </div>
+        <div class="stat-chip">
+            <span class="stat-label">Active Sections</span>
+            <strong>{{ sections|length }}</strong>
+        </div>
+    </div>
+    <a href="{{ url_for('add_student') }}" class="btn btn-primary">
+        <i class="fas fa-plus"></i> Add Student
+    </a>
+</section>
+
+<!-- Filter Bar -->
+<div class="filter-card">
+    <form method="GET" id="filterForm" class="filter-bar">
+        <div class="search-group">
+            <i class="fas fa-search search-icon"></i>
+            <input 
+                type="text" 
+                id="search" 
+                name="search" 
+                class="search-input" 
+                placeholder="Search by name or roll number..."
+                value="{{ search }}"
+                aria-label="Search students">
+            {% if search %}
+            <button type="button" class="search-clear" id="clearSearch" aria-label="Clear search">
+                <i class="fas fa-times"></i>
+            </button>
+            {% endif %}
+        </div>
+
+        <select id="class" name="class" class="filter-select" aria-label="Filter by class">
+            <option value="">All Classes</option>
+            {% for class_name in classes %}
+            <option value="{{ class_name }}" {% if selected_class == class_name %}selected{% endif %}>{{ class_name }}</option>
+            {% endfor %}
+        </select>
+
+        <select id="section" name="section" class="filter-select" aria-label="Filter by section">
+            <option value="">All Sections</option>
+            {% for section in sections %}
+            <option value="{{ section }}" {% if selected_section == section %}selected{% endif %}>{{ section }}</option>
+            {% endfor %}
+        </select>
+
+        <button type="submit" class="btn btn-primary-sm">Search</button>
+
+        {% if search or selected_class or selected_section %}
+        <a href="{{ url_for('manage_students') }}" class="filter-clear-link">Clear filters</a>
+        {% endif %}
+    </form>
+</div>
+
+<!-- Results Metadata -->
+<div class="results-row">
+    <div class="results-left">
+        <span class="results-count">
+            Showing <strong>{{ students|length }}</strong> student{{ 's' if students|length != 1 else '' }}
+        </span>
+        {% if search or selected_class or selected_section %}
+        <div class="active-filters">
+            {% if search %}
+            <span class="filter-chip">
+                Search: <strong>{{ search }}</strong>
+                <a href="{{ url_for('manage_students', class=selected_class if selected_class else '', section=selected_section if selected_section else '') }}" class="chip-close" aria-label="Remove search filter">×</a>
+            </span>
+            {% endif %}
+            {% if selected_class %}
+            <span class="filter-chip">
+                Class: <strong>{{ selected_class }}</strong>
+                <a href="{{ url_for('manage_students', search=search if search else '', section=selected_section if selected_section else '') }}" class="chip-close" aria-label="Remove class filter">×</a>
+            </span>
+            {% endif %}
+            {% if selected_section %}
+            <span class="filter-chip">
+                Section: <strong>{{ selected_section }}</strong>
+                <a href="{{ url_for('manage_students', search=search if search else '', class=selected_class if selected_class else '') }}" class="chip-close" aria-label="Remove section filter">×</a>
+            </span>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+    <div class="results-right">
+        <select class="sort-select" aria-label="Sort students">
+            <option value="name">Name (A-Z)</option>
+            <option value="roll">Roll Number</option>
+            <option value="class">Class</option>
+        </select>
+    </div>
+</div>
+
+<!-- Data Table -->
+<div class="table-card">
+    {% if students %}
+    <table class="data-table" role="table">
+        <thead>
+            <tr>
+                <th scope="col" class="col-checkbox">
+                    <input type="checkbox" id="selectAll" class="checkbox-main" aria-label="Select all students">
+                </th>
+                <th scope="col" class="col-roll">Roll #</th>
+                <th scope="col" class="col-student">Student</th>
+                <th scope="col" class="col-class">Class</th>
+                <th scope="col" class="col-section">Section</th>
+                <th scope="col" class="col-gender">Gender</th>
+                <th scope="col" class="col-phone">Phone</th>
+                <th scope="col" class="col-actions">Actions</th>
+            </tr>
+        </thead>
+        <tbody id="studentTable">
+            {% for student in students %}
+            <tr class="table-row" data-student-id="{{ student.id }}">
+                <td class="col-checkbox">
+                    <input type="checkbox" class="checkbox-row" data-student-id="{{ student.id }}" aria-label="Select {{ student.student_name }}">
+                </td>
+                <td class="col-roll">
+                    <code>{{ student.roll_number }}</code>
+                </td>
+                <td class="col-student">
+                    <div class="student-cell">
+                        <div class="student-avatar">{{ student.student_name[0]|upper }}</div>
+                        <div>
+                            <div class="student-name">{{ student.student_name }}</div>
+                            <div class="student-email">ID: {{ student.id }}</div>
+                        </div>
+                    </div>
+                </td>
+                <td class="col-class">{{ student.class_name }}</td>
+                <td class="col-section">
+                    <span class="section-badge">{{ student.section }}</span>
+                </td>
+                <td class="col-gender">
+                    {% if student.gender %}
+                    <span class="gender-badge gender-{{ student.gender|lower }}">{{ student.gender }}</span>
+                    {% else %}
+                    <span class="text-muted">—</span>
+                    {% endif %}
+                </td>
+                <td class="col-phone">
+                    {% if student.phone %}
+                    <a href="tel:{{ student.phone }}" class="phone-link">{{ student.phone }}</a>
+                    {% else %}
+                    <span class="text-muted">—</span>
+                    {% endif %}
+                </td>
+                <td class="col-actions">
+                    <a href="{{ url_for('edit_student', student_id=student.id) }}" 
+                       class="action-btn edit-btn" 
+                       title="Edit student"
+                       aria-label="Edit {{ student.student_name }}">
+                        <i class="fas fa-edit"></i>
+                    </a>
+                    <button type="button" 
+                            class="action-btn delete-btn" 
+                            data-student-id="{{ student.id }}"
+                            data-student-name="{{ student.student_name }}"
+                            data-delete-url="{{ url_for('delete_student', student_id=student.id) }}"
+                            title="Delete student"
+                            aria-label="Delete {{ student.student_name }}">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <!-- Pagination -->
+    <div class="pagination-bar">
+        <div class="rows-per-page">
+            <label for="rowsSelect">Rows per page:</label>
+            <select id="rowsSelect" class="rows-select">
+                <option value="10">10</option>
+                <option value="25" selected>25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+            </select>
+        </div>
+        <div class="pagination-controls">
+            <button class="pagination-btn" id="prevBtn" aria-label="Previous page">
+                <i class="fas fa-chevron-left"></i>
+            </button>
+            <div class="pagination-pills">
+                <button class="pagination-pill active" data-page="1">1</button>
+            </div>
+            <button class="pagination-btn" id="nextBtn" aria-label="Next page">
+                <i class="fas fa-chevron-right"></i>
+            </button>
+        </div>
+        <span class="page-info">Page <strong>1</strong> of <strong>1</strong></span>
+    </div>
+    {% else %}
+    <!-- Empty State -->
+    <div class="empty-state-container">
+        <div class="empty-state">
+            <i class="fas fa-users-slash empty-icon"></i>
+            <h3>No students found</h3>
+            <p>Try adjusting your filters or <a href="{{ url_for('add_student') }}">add a new student</a>.</p>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal-overlay" id="deleteModal" style="display: none;">
+    <div class="modal-card">
+        <div class="modal-header">
+            <i class="fas fa-exclamation-triangle modal-icon"></i>
+        </div>
+        <h2 class="modal-title">Delete this student?</h2>
+        <p class="modal-body">
+            <strong id="deleteStudentName"></strong> will be permanently removed from the system.
+            <span class="warning-text">This action cannot be undone.</span>
+        </p>
+        <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" id="cancelDeleteBtn">Cancel</button>
+            <button type="button" class="btn btn-danger" id="confirmDeleteBtn">Delete permanently</button>
+        </div>
+    </div>
+</div>
+
+<!-- Bulk Action Bar -->
+<div class="bulk-bar" id="bulkBar" style="display: none;">
+    <span id="bulkCount">0 students selected</span>
+    <button type="button" class="btn btn-danger-sm" id="bulkDeleteBtn">Delete selected</button>
+    <button type="button" class="btn btn-secondary-sm" id="cancelBulkBtn">Cancel</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const deleteModal = document.getElementById('deleteModal');
+    const deleteButtons = document.querySelectorAll('.delete-btn');
+    const cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
+    const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
+    const selectAllCheckbox = document.getElementById('selectAll');
+    const rowCheckboxes = document.querySelectorAll('.checkbox-row');
+    const bulkBar = document.getElementById('bulkBar');
+    const bulkCount = document.getElementById('bulkCount');
+    const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
+    const cancelBulkBtn = document.getElementById('cancelBulkBtn');
+    const clearSearchBtn = document.getElementById('clearSearch');
+    let deletingStudentId = null;
+
+    // Delete button handlers
+    deleteButtons.forEach(btn => {
+        btn.addEventListener('click', function() {
+            deletingStudentId = this.dataset.studentId;
+            const studentName = this.dataset.studentName;
+            document.getElementById('deleteStudentName').textContent = studentName;
+            deleteModal.style.display = 'flex';
+        });
+    });
+
+    cancelDeleteBtn.addEventListener('click', function() {
+        deleteModal.style.display = 'none';
+        deletingStudentId = null;
+    });
+
+    confirmDeleteBtn.addEventListener('click', function() {
+        if (deletingStudentId) {
+            const deleteBtn = document.querySelector(`[data-student-id="${deletingStudentId}"].delete-btn`);
+            const deleteUrl = deleteBtn.dataset.deleteUrl;
+            
+            fetch(deleteUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            }).then(() => {
+                const row = document.querySelector(`[data-student-id="${deletingStudentId}"]`);
+                if (row) {
+                    row.style.animation = 'fadeOut 300ms ease-out';
+                    setTimeout(() => row.remove(), 300);
+                }
+                deleteModal.style.display = 'none';
+            });
+        }
+    });
+
+    // Modal overlay click dismiss
+    deleteModal.addEventListener('click', function(e) {
+        if (e.target === this) {
+            this.style.display = 'none';
+            deletingStudentId = null;
+        }
+    });
+
+    // Escape key closes modal
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && deleteModal.style.display === 'flex') {
+            deleteModal.style.display = 'none';
+            deletingStudentId = null;
+        }
+    });
+
+    // Bulk selection
+    selectAllCheckbox.addEventListener('change', function() {
+        rowCheckboxes.forEach(checkbox => {
+            checkbox.checked = this.checked;
+        });
+        updateBulkBar();
+    });
+
+    rowCheckboxes.forEach(checkbox => {
+        checkbox.addEventListener('change', updateBulkBar);
+    });
+
+    function updateBulkBar() {
+        const checkedCount = document.querySelectorAll('.checkbox-row:checked').length;
+        if (checkedCount > 0) {
+            bulkCount.textContent = checkedCount + ' student' + (checkedCount !== 1 ? 's' : '') + ' selected';
+            bulkBar.style.display = 'flex';
+        } else {
+            bulkBar.style.display = 'none';
+            selectAllCheckbox.checked = false;
+        }
+    }
+
+    cancelBulkBtn.addEventListener('click', function() {
+        selectAllCheckbox.checked = false;
+        rowCheckboxes.forEach(checkbox => checkbox.checked = false);
+        updateBulkBar();
+    });
+
+    // Clear search
+    if (clearSearchBtn) {
+        clearSearchBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            document.getElementById('search').value = '';
+            document.getElementById('filterForm').submit();
+        });
+    }
+});
+</script>
+{% endblock %}
