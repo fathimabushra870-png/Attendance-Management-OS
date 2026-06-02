@@ -1,32 +1,171 @@
-﻿from datetime import date
-from functools import wraps
+﻿"""
+Attendance Management System - Flask Application Factory
+"""
 import os
-
-from flask import (
-    Flask,
-    flash,
-    make_response,
-    redirect,
-    render_template,
-    request,
-    session,
-    url_for,
-)
-from flask_sqlalchemy import SQLAlchemy
-from werkzeug.security import check_password_hash, generate_password_hash
+import logging
 import csv
 import io
-import calendar
-
-from config import Config
 import json
-from datetime import timedelta
+from datetime import date, datetime, timedelta
+from functools import wraps
+from flask import Flask, jsonify, render_template, redirect, url_for, request, session, flash, make_response
+from flask_cors import CORS
+from flask_jwt_extended import JWTManager, create_access_token, create_refresh_token, jwt_required, get_jwt_identity
+from werkzeug.security import generate_password_hash, check_password_hash
 
-app = Flask(__name__)
-app.config.from_object(Config)
-app.secret_key = app.config['SECRET_KEY']
+from config import Config, get_config
+from db import db, init_db
 
-db = SQLAlchemy(app)
+# Setup logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
+def create_app(config_class=None):
+    """Application factory function"""
+    if config_class is None:
+        config_class = get_config()
+    
+    app = Flask(__name__, 
+                template_folder='templates',
+                static_folder='static')
+    
+    # Load configuration
+    app.config.from_object(config_class)
+    
+    # Initialize extensions
+    init_db(app)
+    CORS(app, 
+         origins=app.config.get('CORS_ORIGINS', '*'),
+         supports_credentials=True,
+         allow_headers=app.config.get('CORS_ALLOW_HEADERS'))
+    
+    jwt = JWTManager(app)
+    
+    # Ensure upload folder exists
+    os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+    
+    # Register error handlers
+    register_error_handlers(app)
+    
+    # Register blueprints
+    register_blueprints(app)
+    
+    # Register shell commands
+    register_shell_commands(app)
+    
+    return app
+
+
+def register_error_handlers(app):
+    """Register error handlers"""
+    
+    @app.errorhandler(400)
+    def bad_request(error):
+        return jsonify({'success': False, 'error': 'Bad request'}), 400
+    
+    @app.errorhandler(401)
+    def unauthorized(error):
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 401
+    
+    @app.errorhandler(403)
+    def forbidden(error):
+        return jsonify({'success': False, 'error': 'Forbidden'}), 403
+    
+    @app.errorhandler(404)
+    def not_found(error):
+        return jsonify({'success': False, 'error': 'Not found'}), 404
+    
+    @app.errorhandler(500)
+    def server_error(error):
+        logger.error(f"Server error: {error}")
+        return jsonify({'success': False, 'error': 'Internal server error'}), 500
+
+
+def register_blueprints(app):
+    """Register blueprint routes"""
+    return None
+
+
+def register_shell_commands(app):
+    """Register Flask shell commands"""
+    
+    @app.cli.command('init-db')
+    def init_db_command():
+        """Initialize the database."""
+        from models import User, Department, Class, Subject
+        db.create_all()
+        
+        # Create default admin if not exists
+        admin = User.query.filter_by(username='admin').first()
+        if not admin:
+            admin = User(
+                username='admin',
+                email='admin@attendify.com',
+                password_hash=generate_password_hash('admin123'),
+                role='admin',
+                first_name='System',
+                last_name='Administrator',
+                is_active=True
+            )
+            db.session.add(admin)
+            db.session.commit()
+            logger.info("Default admin user created")
+        
+        logger.info("Database initialized successfully")
+    
+    @app.cli.command('seed-db')
+    def seed_db_command():
+        """Seed database with sample data."""
+        from models import User, Department, Class, Subject
+        from datetime import date
+        
+        # Clear existing data
+        db.session.query(User).delete()
+        db.session.query(Department).delete()
+        db.session.query(Class).delete()
+        db.session.query(Subject).delete()
+        
+        # Create departments
+        departments = [
+            Department(name='Computer Science', code='CS', description='Computer Science Department'),
+            Department(name='Electronics', code='EC', description='Electronics Department'),
+        ]
+        db.session.add_all(departments)
+        db.session.flush()
+        
+        # Create admin
+        admin = User(
+            username='admin',
+            email='admin@attendify.com',
+            password_hash=generate_password_hash('admin123'),
+            role='admin',
+            first_name='System',
+            last_name='Administrator',
+            is_active=True
+        )
+        db.session.add(admin)
+        db.session.flush()
+        
+        # Create teachers
+        teacher1 = User(
+            username='teacher1',
+            email='teacher1@attendify.com',
+            password_hash=generate_password_hash('teacher123'),
+            role='teacher',
+            first_name='John',
+            last_name='Doe',
+            is_active=True
+        )
+        db.session.add(teacher1)
+        db.session.commit()
+        
+        logger.info("Database seeded with sample data")
+
+
+app = create_app()
+
+# Models (kept here for backward compatibility)
 
 
 def login_required(view):
@@ -588,6 +727,14 @@ def reports():
     line_present = []
     line_absent = []
     donut_counts = {'present': 0, 'absent': 0, 'leave': 0}
+    report_summary = {
+        'students_covered': 0,
+        'average_attendance': '—',
+        'total_present_days': 0,
+        'at_risk_students': 0,
+        'students_delta': None,
+        'attendance_delta': None,
+    }
     student_names = [row[0] for row in db.session.query(Student.student_name).distinct().order_by(Student.student_name)]
 
     if selected_month and not selected_range:
