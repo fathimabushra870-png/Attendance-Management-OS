@@ -18,12 +18,14 @@
             <span class="badge">3</span>
         </button>
         <div class="topbar-user-chip">
-            <span class="avatar">{{ session.get('admin_name', 'A')[0] }}</span>
+            <span class="avatar">{{ session.get('display_name', session.get('admin_name', 'A'))[0] }}</span>
             <div class="topbar-user-text">
-                <strong>Hello, {{ session.get('admin_name', 'Administrator') }}</strong>
-                <span>Administrator</span>
+                <strong>Hello, {{ session.get('display_name', session.get('admin_name', 'User')) }}</strong>
+                <span>{{ (current_role or 'user')|title }}</span>
             </div>
         </div>
+        {% if current_role in ['admin', 'teacher'] %}
         <a href="{{ url_for('download_report') }}" class="btn btn-secondary">Download Report</a>
+        {% endif %}
     </div>
 </div>

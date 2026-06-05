@@ -179,13 +179,14 @@
     <section class="chart-card">
         <div class="chart-header">
             <h3>Attendance Distribution</h3>
-            <span class="chart-subtitle">Present, absent and leave breakdown</span>
+            <span class="chart-subtitle">Present, absent, late and leave breakdown</span>
         </div>
         {% if report_loaded and not report_empty %}
             <canvas id="attendanceDistributionChart" aria-label="Attendance distribution donut chart" role="img"></canvas>
             <div class="donut-legend">
                 <div class="donut-legend-item"><span class="legend-swatch present"></span> Present <strong>{{ donut_counts.present }}</strong></div>
                 <div class="donut-legend-item"><span class="legend-swatch absent"></span> Absent <strong>{{ donut_counts.absent }}</strong></div>
+                <div class="donut-legend-item"><span class="legend-swatch late"></span> Late <strong>{{ donut_counts.late }}</strong></div>
                 <div class="donut-legend-item"><span class="legend-swatch leave"></span> Leave <strong>{{ donut_counts.leave }}</strong></div>
             </div>
         {% else %}
@@ -202,7 +203,7 @@ window.reportData = {
     labels: {{ line_labels | tojson }},
     present: {{ line_present | tojson }},
     absent: {{ line_absent | tojson }},
-    donut: {{ [donut_counts.present, donut_counts.absent, donut_counts.leave] | tojson }}
+    donut: {{ [donut_counts.present, donut_counts.absent, donut_counts.late, donut_counts.leave] | tojson }}
 };
 </script>
 {% endif %}
@@ -242,6 +243,7 @@ window.reportData = {
                     <th>Section</th>
                     <th>Present</th>
                     <th>Absent</th>
+                    <th>Late</th>
                     <th>Leave</th>
                     <th>Attendance %</th>
                     <th>Actions</th>
@@ -267,7 +269,7 @@ window.reportData = {
                     </tr>
                 {% else %}
                     {% for row in report_rows %}
-                        <tr class="performance-row{% if row.at_risk %} at-risk-row{% endif %}" data-student-name="{{ row.student.student_name }}" data-roll-number="{{ row.student.roll_number }}" data-class="{{ row.student.class_name }}" data-section="{{ row.student.section }}" data-present="{{ row.present }}" data-absent="{{ row.absent }}" data-leave="{{ row.leave }}" data-percentage="{{ row.percentage_value }}" data-history='{{ row.history|tojson | safe }}' data-sparkline='{{ row.sparkline|tojson | safe }}'>
+                        <tr class="performance-row{% if row.at_risk %} at-risk-row{% endif %}" data-student-name="{{ row.student.student_name }}" data-roll-number="{{ row.student.roll_number }}" data-class="{{ row.student.class_name }}" data-section="{{ row.student.section }}" data-present="{{ row.present }}" data-absent="{{ row.absent }}" data-late="{{ row.late }}" data-leave="{{ row.leave }}" data-percentage="{{ row.percentage_value }}" data-history='{{ row.history|tojson | safe }}' data-sparkline='{{ row.sparkline|tojson | safe }}'>
                             <td data-label="Student">
                                 <div class="student-lead">
                                     <span class="avatar avatar-small">{{ row.student.student_name.split(' ')[0][0] }}{{ row.student.student_name.split(' ')[-1][0] if row.student.student_name.split(' ')|length > 1 else '' }}</span>
@@ -282,6 +284,7 @@ window.reportData = {
                             <td data-label="Section">{{ row.student.section }}</td>
                             <td data-label="Present">{{ row.present }}</td>
                             <td data-label="Absent">{{ row.absent }}</td>
+                            <td data-label="Late">{{ row.late }}</td>
                             <td data-label="Leave">{{ row.leave }}</td>
                             <td data-label="Attendance %">
                                 <div class="progress-wrapper">
@@ -338,6 +341,7 @@ window.reportData = {
         <div class="drawer-metrics">
             <div class="drawer-chip"><span>Present</span><strong id="drawerPresentCount">0</strong></div>
             <div class="drawer-chip warning"><span>Absent</span><strong id="drawerAbsentCount">0</strong></div>
+            <div class="drawer-chip"><span>Late</span><strong id="drawerLateCount">0</strong></div>
             <div class="drawer-chip amber"><span>Leave</span><strong id="drawerLeaveCount">0</strong></div>
         </div>
         <div class="drawer-section">

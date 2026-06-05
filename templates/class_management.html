@@ -1,0 +1,52 @@
+{% extends 'layout.html' %}
+{% block title %}Class Management - Attendance Management{% endblock %}
+{% block content %}
+<section class="page-header-row">
+    <div>
+        <h1>Class management</h1>
+        <p>Create classes and sections used for student enrollment and teacher assignment.</p>
+    </div>
+</section>
+
+<div class="form-card">
+    <form method="POST" class="grid-form">
+        <div class="form-group">
+            <label for="class_name">Class</label>
+            <input id="class_name" name="class_name" placeholder="Class 10" required>
+        </div>
+        <div class="form-group">
+            <label for="section">Section</label>
+            <input id="section" name="section" placeholder="A" required>
+        </div>
+        <div class="form-actions full-width">
+            <button type="submit" class="btn btn-primary">Save Class Section</button>
+        </div>
+    </form>
+</div>
+
+<section class="glass-card">
+    <div class="card-header">
+        <h3>Class Sections</h3>
+    </div>
+    <div class="table-wrap compact-table">
+        <table class="styled-table">
+            <thead>
+                <tr>
+                    <th>Class</th>
+                    <th>Section</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in sections %}
+                <tr>
+                    <td>{{ item.class_name }}</td>
+                    <td><span class="section-badge">{{ item.name }}</span></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="2" style="text-align:center;">No class sections created yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="https://unpkg.com/@tabler/icons@latest/iconfont/tabler-icons.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
 </head>
 <body class="app-body">
+    {% if request.endpoint != 'login' %}
     <div class="app-shell">
         {% include 'components/sidebar.html' %}
         <div class="page-wrapper">
@@ -33,6 +34,11 @@
             </main>
         </div>
     </div>
+    {% else %}
+    <main class="page-shell login-page-shell">
+        {{ self.content() }}
+    </main>
+    {% endif %}
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="{{ url_for('static', filename='js/script.js') }}?v=2"></script>
     {% block scripts %}{% endblock %}

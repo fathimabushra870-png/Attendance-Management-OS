@@ -137,6 +137,7 @@
                                     <input type="hidden" name="status_{{ student.id }}" class="attendance-status" value="{{ status_value }}">
                                     <button type="button" class="status-pill status-present{% if status_value == 'present' %} active{% endif %}" data-status="present" {% if read_only %}disabled{% endif %}>Present</button>
                                     <button type="button" class="status-pill status-absent{% if status_value == 'absent' %} active{% endif %}" data-status="absent" {% if read_only %}disabled{% endif %}>Absent</button>
+                                    <button type="button" class="status-pill status-late{% if status_value == 'late' %} active{% endif %}" data-status="late" {% if read_only %}disabled{% endif %}>Late</button>
                                 </div>
                             </td>
                             <td>

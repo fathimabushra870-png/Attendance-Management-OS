@@ -328,12 +328,12 @@
 
         if (changeStatusSelected) {
             changeStatusSelected.addEventListener('click', function () {
-                const newStatus = window.prompt('Enter status for selected records (present, absent, leave):', 'present');
+                const newStatus = window.prompt('Enter status for selected records (present, absent, late, leave):', 'present');
                 if (!newStatus) return;
                 const normalized = newStatus.trim().toLowerCase();
-                const valid = ['present', 'absent', 'leave'];
+                const valid = ['present', 'absent', 'late', 'leave'];
                 if (!valid.includes(normalized)) {
-                    return alert('Status must be present, absent, or leave.');
+                    return alert('Status must be present, absent, late, or leave.');
                 }
                 rowCheckboxes.filter(checkbox => checkbox.checked).forEach(checkbox => {
                     const row = checkbox.closest('tr');
@@ -520,6 +520,7 @@
         const drawerStudentTag = document.getElementById('drawerStudentTag');
         const drawerPresentCount = document.getElementById('drawerPresentCount');
         const drawerAbsentCount = document.getElementById('drawerAbsentCount');
+        const drawerLateCount = document.getElementById('drawerLateCount');
         const drawerLeaveCount = document.getElementById('drawerLeaveCount');
         const drawerCalendar = document.getElementById('drawerCalendar');
         const studentSparklineChartCanvas = document.getElementById('studentSparklineChart');
@@ -675,10 +676,10 @@
             new Chart(ctx, {
                 type: 'doughnut',
                 data: {
-                    labels: ['Present', 'Absent', 'Leave'],
+                    labels: ['Present', 'Absent', 'Late', 'Leave'],
                     datasets: [{
                         data: window.reportData.donut,
-                        backgroundColor: ['#16A34A', '#DC2626', '#D97706'],
+                        backgroundColor: ['#16A34A', '#DC2626', '#F59E0B', '#D97706'],
                         borderWidth: 0,
                         cutout: '70%'
                     }]
@@ -760,6 +761,7 @@
             const sectionName = row.dataset.section;
             const present = row.dataset.present;
             const absent = row.dataset.absent;
+            const late = row.dataset.late;
             const leave = row.dataset.leave;
             const history = JSON.parse(row.dataset.history || '[]');
             const sparkline = JSON.parse(row.dataset.sparkline || '[]');
@@ -779,6 +781,9 @@
             }
             if (drawerAbsentCount) {
                 drawerAbsentCount.textContent = absent;
+            }
+            if (drawerLateCount) {
+                drawerLateCount.textContent = late;
             }
             if (drawerLeaveCount) {
                 drawerLeaveCount.textContent = leave;

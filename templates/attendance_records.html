@@ -185,7 +185,9 @@
                             </td>
                             <td>
                                 <button type="button" class="btn btn-outline btn-small action-view" data-action="view">View</button>
+                                {% if current_role in ['admin', 'teacher'] %}
                                 <button type="button" class="btn btn-secondary btn-small action-edit" data-action="edit">Edit</button>
+                                {% endif %}
                             </td>
                         </tr>
                         {% endfor %}

@@ -1,0 +1,115 @@
+{% extends 'layout.html' %}
+{% block title %}Student Dashboard - Attendance Management{% endblock %}
+{% block content %}
+<section class="dashboard-hero role-student">
+    <div>
+        <p class="eyebrow">Student Portal</p>
+        <h1>{{ student.student_name if student else session.get('display_name', 'Student') }}</h1>
+        <p>Review your profile, attendance summary, and recent attendance history.</p>
+    </div>
+</section>
+
+{% if student %}
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon classes"><i class="fas fa-id-card"></i></div>
+        <div>
+            <p class="stat-label">Profile</p>
+            <h3>{{ student.roll_number }}</h3>
+            <p class="stat-detail">Class {{ student.class_name }} · Section {{ student.section }}</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon present"><i class="fas fa-user-check"></i></div>
+        <div>
+            <p class="stat-label">Present Days</p>
+            <h3>{{ summary.present }}</h3>
+            <p class="stat-detail">{{ attendance_percentage }}% overall attendance</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon danger"><i class="fas fa-user-times"></i></div>
+        <div>
+            <p class="stat-label">Absent Days</p>
+            <h3>{{ summary.absent }}</h3>
+            <p class="stat-detail">Absence records in your account.</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon success"><i class="fas fa-clock"></i></div>
+        <div>
+            <p class="stat-label">Late Days</p>
+            <h3>{{ summary.late }}</h3>
+            <p class="stat-detail">Late arrivals recorded.</p>
+        </div>
+    </div>
+</div>
+
+<script>window.studentAttendanceData = {{ chart_json|safe }};</script>
+<section class="chart-card">
+    <div class="card-header">
+        <h3>Monthly Attendance</h3>
+    </div>
+    <div class="chart-canvas-wrap">
+        <canvas id="studentAttendanceChart" aria-label="Monthly attendance chart" role="img"></canvas>
+    </div>
+</section>
+
+<section class="glass-card">
+    <div class="card-header">
+        <h3>Recent Attendance</h3>
+        <a href="{{ url_for('attendance_records') }}" class="view-all">View All</a>
+    </div>
+    <div class="table-wrap compact-table">
+        <table class="styled-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Class</th>
+                    <th>Section</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for record in records %}
+                <tr>
+                    <td>{{ record.attendance_date.strftime('%Y-%m-%d') }}</td>
+                    <td>{{ record.class_name }}</td>
+                    <td>{{ record.section }}</td>
+                    <td><span class="status-pill status-{{ record.status }}">{{ record.status.title() }}</span></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" style="text-align:center;">No attendance records yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% else %}
+<div class="alert alert-error">No student profile is linked to this account.</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const chartEl = document.getElementById('studentAttendanceChart');
+    if (!chartEl || !window.Chart || !window.studentAttendanceData) return;
+    new Chart(chartEl, {
+        type: 'line',
+        data: {
+            labels: window.studentAttendanceData.labels,
+            datasets: [{
+                label: 'Attendance %',
+                data: window.studentAttendanceData.values,
+                borderColor: '#7C3AED',
+                backgroundColor: 'rgba(124, 58, 237, 0.12)',
+                tension: 0.35,
+                fill: true
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 0, max: 100 } } }
+    });
+});
+</script>
+{% endblock %}

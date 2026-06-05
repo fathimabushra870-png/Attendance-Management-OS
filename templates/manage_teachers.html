@@ -1,0 +1,57 @@
+{% extends 'layout.html' %}
+{% block title %}Teachers - Attendance Management{% endblock %}
+{% block content %}
+<section class="page-header-row">
+    <div>
+        <h1>Manage teachers</h1>
+        <p>Create teacher logins, assign class sections, and reset credentials.</p>
+    </div>
+    <a href="{{ url_for('add_teacher') }}" class="btn btn-primary"><i class="fas fa-plus"></i> Add Teacher</a>
+</section>
+
+<div class="table-card">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Teacher</th>
+                <th>Employee ID</th>
+                <th>Assigned Class Sections</th>
+                <th>Username</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for teacher in teachers %}
+            <tr>
+                <td>{{ teacher.teacher_name }}</td>
+                <td><code>{{ teacher.employee_id }}</code></td>
+                <td>
+                    {% for assignment in teacher.assignments %}
+                    <span class="section-badge">{{ assignment.class_name }}-{{ assignment.section }}</span>
+                    {% else %}
+                    <span class="text-muted">Unassigned</span>
+                    {% endfor %}
+                </td>
+                <td>{{ teacher.user.username if teacher.user else 'No account' }}</td>
+                <td><span class="status-pill status-{{ 'present' if teacher.status == 'active' else 'absent' }}">{{ teacher.status.title() }}</span></td>
+                <td>
+                    <a href="{{ url_for('edit_teacher', teacher_id=teacher.id) }}" class="action-btn edit-btn" title="Edit"><i class="fas fa-edit"></i></a>
+                    {% if teacher.user %}
+                    <button class="action-btn" type="button" onclick="alert('Username: {{ teacher.user.username }}\nPassword: {{ teacher.user.credential_password or 'Reset required' }}')" title="View credentials"><i class="fas fa-key"></i></button>
+                    <form method="POST" action="{{ url_for('reset_password', role='teacher', profile_id=teacher.id) }}" style="display:inline;">
+                        <button class="action-btn" type="submit" title="Reset password"><i class="fas fa-rotate"></i></button>
+                    </form>
+                    {% endif %}
+                    <form method="POST" action="{{ url_for('delete_teacher', teacher_id=teacher.id) }}" style="display:inline;" onsubmit="return confirm('Delete this teacher?');">
+                        <button class="action-btn delete-btn" type="submit" title="Delete"><i class="fas fa-trash"></i></button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" style="text-align:center;">No teachers added yet.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

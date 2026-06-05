@@ -1,0 +1,66 @@
+{% extends 'layout.html' %}
+{% block title %}Add Teacher - Attendance Management{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Teacher Management</p>
+        <h1>Create a teacher profile</h1>
+        <p>Teacher credentials are generated automatically after saving.</p>
+    </div>
+</section>
+
+{% if credentials %}
+<div class="alert alert-success">
+    Created login for <strong>{{ credentials.name }}</strong>:
+    Username <strong>{{ credentials.username }}</strong>,
+    Password <strong>{{ credentials.password }}</strong>
+    <button class="btn btn-secondary-sm" type="button" onclick="window.print()">Print</button>
+</div>
+{% endif %}
+
+<div class="form-card">
+    <form method="POST" class="grid-form">
+        <div class="form-group">
+            <label for="teacher_name">Teacher Name</label>
+            <input id="teacher_name" name="teacher_name" required>
+        </div>
+        <div class="form-group">
+            <label for="employee_id">Employee ID</label>
+            <input id="employee_id" name="employee_id" required>
+        </div>
+        <div class="form-group">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email">
+        </div>
+        <div class="form-group">
+            <label for="phone">Phone</label>
+            <input id="phone" name="phone">
+        </div>
+        <div class="form-group">
+            <label for="department">Department</label>
+            <input id="department" name="department">
+        </div>
+        <div class="form-group">
+            <label for="qualification">Qualification</label>
+            <input id="qualification" name="qualification">
+        </div>
+        <div class="form-group full-width">
+            <label>Assigned Class Sections</label>
+            <div class="quick-actions-compact">
+                {% for item in class_sections %}
+                <label class="action-card">
+                    <input type="checkbox" name="assignments" value="{{ item.class_name }}|{{ item.name }}">
+                    <span>{{ item.class_name }}-{{ item.name }}</span>
+                </label>
+                {% else %}
+                <p class="text-muted">Create class sections first from Class Management.</p>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="form-actions full-width">
+            <button type="submit" class="btn btn-primary">Save Teacher</button>
+            <a href="{{ url_for('manage_teachers') }}" class="btn btn-outline">Back</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

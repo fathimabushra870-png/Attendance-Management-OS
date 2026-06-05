@@ -869,6 +869,10 @@ a {
     background: #DC2626;
 }
 
+.legend-swatch.late {
+    background: #F59E0B;
+}
+
 .legend-swatch.leave {
     background: #D97706;
 }
@@ -1585,6 +1589,11 @@ a {
     color: #991b1b;
 }
 
+.status-late {
+    background: rgba(245, 158, 11, 0.16);
+    color: #92400e;
+}
+
 .status-leave {
     background: rgba(245, 158, 11, 0.16);
     color: #92400e;
@@ -1601,6 +1610,7 @@ a {
 
 .status-present { background: rgba(34, 197, 94, 0.12); color: #166534; }
 .status-absent { background: rgba(239, 68, 68, 0.12); color: #9b1c1c; }
+.status-late { background: rgba(245, 158, 11, 0.14); color: #92400e; }
 .status-leave { background: rgba(249, 115, 22, 0.12); color: #9a3412; }
 
 .form-card,
@@ -3598,6 +3608,16 @@ code {
     background: #DC2626;
 }
 
+.status-pill.status-late {
+    background: #FEF3C7;
+    color: #92400E;
+    border-color: #FDE68A;
+}
+
+.status-pill.status-late.active {
+    background: #F59E0B;
+}
+
 .status-pill:disabled {
     opacity: 0.6;
     cursor: not-allowed;
@@ -4038,6 +4058,11 @@ code {
 .status-pill.status-absent {
     background: #FEF2F2;
     color: #DC2626;
+}
+
+.status-pill.status-late {
+    background: #FFFBEB;
+    color: #B45309;
 }
 
 .status-pill.status-leave {

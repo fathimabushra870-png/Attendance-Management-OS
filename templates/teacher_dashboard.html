@@ -1,0 +1,94 @@
+{% extends 'layout.html' %}
+{% block title %}Teacher Dashboard - Attendance Management{% endblock %}
+{% block content %}
+<section class="dashboard-hero role-teacher">
+    <div>
+        <p class="eyebrow">Teacher Workspace</p>
+        <h1>Welcome back, {{ teacher.teacher_name if teacher else session.get('display_name', 'Teacher') }}.</h1>
+        <p>Work with assigned classes, mark today's attendance, and review your student reports.</p>
+    </div>
+</section>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon success"><i class="fas fa-layer-group"></i></div>
+        <div>
+            <p class="stat-label">Assigned Classes</p>
+            <h3>{{ assigned_classes }}</h3>
+            <p class="stat-detail">{{ assignments|length }} class-section assignments</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon classes"><i class="fas fa-users"></i></div>
+        <div>
+            <p class="stat-label">Total Students</p>
+            <h3>{{ total_students }}</h3>
+            <p class="stat-detail">Students visible under your assignments.</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon present"><i class="fas fa-clipboard-check"></i></div>
+        <div>
+            <p class="stat-label">Today's Attendance</p>
+            <h3>{{ todays_attendance }}</h3>
+            <p class="stat-detail">Records submitted today.</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon success"><i class="fas fa-chart-line"></i></div>
+        <div>
+            <p class="stat-label">Attendance Percentage</p>
+            <h3>{{ attendance_percentage }}%</h3>
+            <p class="stat-detail">Present rate from submitted records.</p>
+        </div>
+    </div>
+</div>
+
+<section class="glass-card">
+    <div class="card-header">
+        <h3>Quick Actions</h3>
+    </div>
+    <div class="quick-actions-compact">
+        <a href="{{ url_for('mark_attendance') }}" class="action-card">
+            <i class="fas fa-clipboard-list"></i>
+            <span>Mark Attendance</span>
+        </a>
+        <a href="{{ url_for('manage_students') }}" class="action-card">
+            <i class="fas fa-users"></i>
+            <span>View Students</span>
+        </a>
+        <a href="{{ url_for('reports') }}" class="action-card">
+            <i class="fas fa-file-alt"></i>
+            <span>Reports</span>
+        </a>
+    </div>
+</section>
+
+<section class="glass-card">
+    <div class="card-header">
+        <h3>Assigned Class Sections</h3>
+    </div>
+    <div class="table-wrap compact-table">
+        <table class="styled-table">
+            <thead>
+                <tr>
+                    <th>Class</th>
+                    <th>Section</th>
+                    <th>Students</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for class_name, section in assignments %}
+                <tr>
+                    <td>{{ class_name }}</td>
+                    <td><span class="section-badge">{{ section }}</span></td>
+                    <td><a class="view-all" href="{{ url_for('class_section_detail', class_name=class_name, section=section) }}">Open</a></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="3" style="text-align:center;">No assignments yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

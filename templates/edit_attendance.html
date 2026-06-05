@@ -38,6 +38,7 @@
             <select id="status" name="status" required>
                 <option value="present" {% if record.status == 'present' %}selected{% endif %}>Present</option>
                 <option value="absent" {% if record.status == 'absent' %}selected{% endif %}>Absent</option>
+                <option value="late" {% if record.status == 'late' %}selected{% endif %}>Late</option>
                 <option value="leave" {% if record.status == 'leave' %}selected{% endif %}>Leave</option>
             </select>
             <label for="status">Status</label>
@@ -47,8 +48,10 @@
             <a href="{{ url_for('attendance_records') }}" class="btn btn-secondary">Cancel</a>
         </div>
     </form>
+    {% if current_role == 'admin' %}
     <form method="POST" action="{{ url_for('delete_attendance', attendance_id=record.id) }}" style="margin-top: 16px; text-align: right;">
         <button type="submit" class="btn btn-danger">Delete Attendance</button>
     </form>
+    {% endif %}
 </div>
 {% endblock %}

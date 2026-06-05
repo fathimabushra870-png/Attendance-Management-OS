@@ -8,10 +8,11 @@ import io
 import json
 from datetime import date, datetime, timedelta
 from functools import wraps
-from flask import Flask, jsonify, render_template, redirect, url_for, request, session, flash, make_response
+from flask import Flask, jsonify, render_template, redirect, url_for, request, session, flash, make_response, abort
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager, create_access_token, create_refresh_token, jwt_required, get_jwt_identity
 from werkzeug.security import generate_password_hash, check_password_hash
+from sqlalchemy import inspect, text, or_
 
 from config import Config, get_config
 from db import db, init_db
@@ -168,13 +169,38 @@ app = create_app()
 # Models (kept here for backward compatibility)
 
 
+def current_user():
+    user_id = session.get('user_id') or session.get('admin_id')
+    if not user_id:
+        return None
+    return User.query.get(user_id)
+
+
+def current_role():
+    return session.get('role', 'admin' if session.get('admin_id') else None)
+
+
 def login_required(view):
     @wraps(view)
     def wrapped_view(**kwargs):
-        if 'admin_id' not in session:
+        if not (session.get('user_id') or session.get('admin_id')):
             return redirect(url_for('login'))
         return view(**kwargs)
     return wrapped_view
+
+
+def roles_required(*roles):
+    def decorator(view):
+        @wraps(view)
+        def wrapped_view(**kwargs):
+            if not (session.get('user_id') or session.get('admin_id')):
+                return redirect(url_for('login'))
+            if current_role() not in roles:
+                flash('You are not allowed to access that page.', 'error')
+                return redirect(url_for('dashboard'))
+            return view(**kwargs)
+        return wrapped_view
+    return decorator
 
 
 class User(db.Model):
@@ -183,19 +209,78 @@ class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False)
     password = db.Column(db.String(255), nullable=False)
+    role = db.Column(db.String(20), nullable=False, default='admin')
+    display_name = db.Column(db.String(120))
+    email = db.Column(db.String(120))
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    credential_password = db.Column(db.String(120))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
 class Student(db.Model):
     __tablename__ = 'students'
 
     id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'))
     student_name = db.Column(db.String(120), nullable=False)
     roll_number = db.Column(db.String(50), unique=True, nullable=False)
+    registration_number = db.Column(db.String(80))
+    email = db.Column(db.String(120))
     class_name = db.Column(db.String(50), nullable=False)
     section = db.Column(db.String(50), nullable=False)
     gender = db.Column(db.String(20))
     phone = db.Column(db.String(30))
+    date_of_birth = db.Column(db.Date)
+    address = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    user = db.relationship('User', backref=db.backref('student_profile', uselist=False))
     attendance_records = db.relationship('Attendance', backref='student', lazy=True, cascade='all, delete-orphan')
+
+
+class Teacher(db.Model):
+    __tablename__ = 'teachers'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'))
+    teacher_name = db.Column(db.String(120), nullable=False)
+    employee_id = db.Column(db.String(80), unique=True, nullable=False)
+    email = db.Column(db.String(120))
+    phone = db.Column(db.String(30))
+    department = db.Column(db.String(120))
+    qualification = db.Column(db.String(160))
+    status = db.Column(db.String(20), nullable=False, default='active')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    user = db.relationship('User', backref=db.backref('teacher_profile', uselist=False))
+    assignments = db.relationship('TeacherAssignment', backref='teacher', lazy=True, cascade='all, delete-orphan')
+
+
+class ClassRoom(db.Model):
+    __tablename__ = 'classes'
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(50), unique=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class SectionRoom(db.Model):
+    __tablename__ = 'sections'
+
+    id = db.Column(db.Integer, primary_key=True)
+    class_name = db.Column(db.String(50), nullable=False)
+    name = db.Column(db.String(50), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    __table_args__ = (db.UniqueConstraint('class_name', 'name', name='unique_class_section'),)
+
+
+class TeacherAssignment(db.Model):
+    __tablename__ = 'teacher_assignments'
+
+    id = db.Column(db.Integer, primary_key=True)
+    teacher_id = db.Column(db.Integer, db.ForeignKey('teachers.id'), nullable=False)
+    class_name = db.Column(db.String(50), nullable=False)
+    section = db.Column(db.String(50), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    __table_args__ = (db.UniqueConstraint('teacher_id', 'class_name', 'section', name='unique_teacher_assignment'),)
 
 
 class Attendance(db.Model):
@@ -208,14 +293,189 @@ class Attendance(db.Model):
     status = db.Column(db.String(20), nullable=False)
     class_name = db.Column(db.String(50), nullable=False)
     section = db.Column(db.String(50), nullable=False)
+    teacher_id = db.Column(db.Integer, db.ForeignKey('teachers.id'))
+    marked_by = db.Column(db.String(120))
+    remarks = db.Column(db.String(255))
+    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+    teacher = db.relationship('Teacher', backref='attendance_records')
+
+
+class AttendanceLog(db.Model):
+    __tablename__ = 'attendance_logs'
+
+    id = db.Column(db.Integer, primary_key=True)
+    attendance_id = db.Column(db.Integer, db.ForeignKey('attendance.id'), nullable=False)
+    original_value = db.Column(db.String(20), nullable=False)
+    new_value = db.Column(db.String(20), nullable=False)
+    modified_by_user_id = db.Column(db.Integer, db.ForeignKey('users.id'))
+    modified_by_role = db.Column(db.String(20))
+    modified_at = db.Column(db.DateTime, default=datetime.utcnow)
+    attendance = db.relationship('Attendance', backref='logs')
 
 
 def create_default_admin():
     admin = User.query.filter_by(username='admin').first()
     if not admin:
-        admin = User(username='admin', password=generate_password_hash('admin123'))
+        admin = User(
+            username='admin',
+            password=generate_password_hash('admin123'),
+            role='admin',
+            display_name='Administrator',
+            credential_password='admin123',
+            is_active=True,
+        )
         db.session.add(admin)
         db.session.commit()
+    else:
+        admin.role = admin.role or 'admin'
+        admin.display_name = admin.display_name or admin.username
+        admin.is_active = True if admin.is_active is None else admin.is_active
+        db.session.commit()
+
+
+def run_lightweight_migrations():
+    """Add RBAC columns to existing SQLite/MySQL databases without data loss."""
+    db.create_all()
+    inspector = inspect(db.engine)
+    existing_tables = set(inspector.get_table_names())
+
+    column_defs = {
+        'users': {
+            'role': "VARCHAR(20) DEFAULT 'admin' NOT NULL",
+            'display_name': 'VARCHAR(120)',
+            'email': 'VARCHAR(120)',
+            'is_active': 'BOOLEAN DEFAULT 1 NOT NULL',
+            'credential_password': 'VARCHAR(120)',
+            'created_at': 'DATETIME',
+        },
+        'students': {
+            'user_id': 'INTEGER',
+            'registration_number': 'VARCHAR(80)',
+            'email': 'VARCHAR(120)',
+            'date_of_birth': 'DATE',
+            'address': 'TEXT',
+            'created_at': 'DATETIME',
+        },
+        'attendance': {
+            'teacher_id': 'INTEGER',
+            'marked_by': 'VARCHAR(120)',
+            'remarks': 'VARCHAR(255)',
+            'timestamp': 'DATETIME',
+        },
+    }
+
+    for table_name, columns in column_defs.items():
+        if table_name not in existing_tables:
+            continue
+        existing_columns = {column['name'] for column in inspector.get_columns(table_name)}
+        for column_name, definition in columns.items():
+            if column_name in existing_columns:
+                continue
+            try:
+                db.session.execute(text(f'ALTER TABLE {table_name} ADD COLUMN {column_name} {definition}'))
+                db.session.commit()
+            except Exception as exc:
+                db.session.rollback()
+                logger.warning("Skipping migration for %s.%s: %s", table_name, column_name, exc)
+
+    db.session.execute(text("UPDATE users SET role = 'admin' WHERE role IS NULL OR role = ''"))
+    db.session.execute(text("UPDATE users SET display_name = username WHERE display_name IS NULL OR display_name = ''"))
+    db.session.commit()
+
+
+def normalize_name(value):
+    return (value or '').strip()
+
+
+def generate_username(prefix):
+    counter = 101
+    while User.query.filter_by(username=f'{prefix}{counter}').first():
+        counter += 1
+    return f'{prefix}{counter}'
+
+
+def generate_password(role):
+    prefixes = {'student': 'STU', 'teacher': 'TCH', 'admin': 'ADM'}
+    return f"{prefixes.get(role, 'USR')}@{datetime.utcnow().strftime('%H%M%S')}"
+
+
+def create_login_account(role, display_name, email=None):
+    prefix = {'student': 'std', 'teacher': 'tch', 'admin': 'adm'}.get(role, 'usr')
+    username = generate_username(prefix)
+    raw_password = generate_password(role)
+    user = User(
+        username=username,
+        password=generate_password_hash(raw_password),
+        role=role,
+        display_name=display_name,
+        email=email,
+        is_active=True,
+        credential_password=raw_password,
+    )
+    db.session.add(user)
+    db.session.flush()
+    return user, raw_password
+
+
+def reset_user_password(user, role=None):
+    raw_password = generate_password(role or user.role)
+    user.password = generate_password_hash(raw_password)
+    user.credential_password = raw_password
+    return raw_password
+
+
+def ensure_class_section(class_name, section):
+    class_name = normalize_name(class_name)
+    section = normalize_name(section)
+    if not class_name or not section:
+        return
+    if not ClassRoom.query.filter_by(name=class_name).first():
+        db.session.add(ClassRoom(name=class_name))
+    if not SectionRoom.query.filter_by(class_name=class_name, name=section).first():
+        db.session.add(SectionRoom(class_name=class_name, name=section))
+
+
+def get_teacher_profile():
+    user = current_user()
+    if not user:
+        return None
+    return Teacher.query.filter_by(user_id=user.id).first()
+
+
+def get_student_profile():
+    user = current_user()
+    if not user:
+        return None
+    return Student.query.filter_by(user_id=user.id).first()
+
+
+def teacher_assignment_pairs(teacher=None):
+    teacher = teacher or get_teacher_profile()
+    if not teacher:
+        return []
+    return [(assignment.class_name, assignment.section) for assignment in teacher.assignments]
+
+
+def teacher_can_access(class_name, section, teacher=None):
+    if current_role() == 'admin':
+        return True
+    return (class_name, section) in teacher_assignment_pairs(teacher)
+
+
+def scoped_student_query():
+    role = current_role()
+    if role == 'student':
+        student = get_student_profile()
+        return Student.query.filter_by(id=student.id if student else 0)
+    if role == 'teacher':
+        pairs = teacher_assignment_pairs()
+        if not pairs:
+            return Student.query.filter(False)
+        return Student.query.filter(or_(*[
+            (Student.class_name == class_name) & (Student.section == section)
+            for class_name, section in pairs
+        ]))
+    return Student.query
 
 
 def parse_date_value(value):
@@ -228,19 +488,29 @@ def parse_date_value(value):
 
 
 def get_class_names():
-    return [row[0] for row in db.session.query(Student.class_name).distinct().order_by(Student.class_name)]
+    names = {row[0] for row in db.session.query(Student.class_name).distinct() if row[0]}
+    names.update(row[0] for row in db.session.query(ClassRoom.name).distinct() if row[0])
+    return sorted(names)
 
 
 def get_section_names(class_name=None):
-    query = db.session.query(Student.section).distinct().order_by(Student.section)
+    query = db.session.query(Student.section).distinct()
     if class_name:
         query = query.filter_by(class_name=class_name)
-    return [row[0] for row in query]
+    names = {row[0] for row in query if row[0]}
+    section_query = db.session.query(SectionRoom.name).distinct()
+    if class_name:
+        section_query = section_query.filter_by(class_name=class_name)
+    names.update(row[0] for row in section_query if row[0])
+    return sorted(names)
 
 
 def initialize_database():
-    db.create_all()
+    run_lightweight_migrations()
     create_default_admin()
+    for student in Student.query.all():
+        ensure_class_section(student.class_name, student.section)
+    db.session.commit()
 
 
 # Initialize the database and default admin user when the app starts.
@@ -248,9 +518,17 @@ with app.app_context():
     initialize_database()
 
 
+@app.context_processor
+def inject_user_context():
+    return {
+        'current_role': current_role(),
+        'current_user': current_user(),
+    }
+
+
 @app.route('/')
 def index():
-    if 'admin_id' in session:
+    if session.get('user_id') or session.get('admin_id'):
         return redirect(url_for('dashboard'))
     return redirect(url_for('login'))
 
@@ -262,10 +540,15 @@ def login():
         password = request.form.get('password', '').strip()
         user = User.query.filter_by(username=username).first()
 
-        if user and check_password_hash(user.password, password):
+        if user and user.is_active and check_password_hash(user.password, password):
             session.clear()
-            session['admin_id'] = user.id
-            session['admin_name'] = user.username
+            session['user_id'] = user.id
+            session['username'] = user.username
+            session['display_name'] = user.display_name or user.username
+            session['role'] = user.role or 'admin'
+            if session['role'] == 'admin':
+                session['admin_id'] = user.id
+                session['admin_name'] = user.display_name or user.username
             return redirect(url_for('dashboard'))
 
         flash('Invalid username or password.', 'error')
@@ -283,8 +566,67 @@ def logout():
 @login_required
 def dashboard():
     today = date.today()
+    role = current_role()
+
+    if role == 'teacher':
+        teacher = get_teacher_profile()
+        pairs = teacher_assignment_pairs(teacher)
+        students = scoped_student_query().all()
+        student_ids = [student.id for student in students]
+        todays_records = Attendance.query.filter(
+            Attendance.attendance_date == today,
+            Attendance.student_id.in_(student_ids or [0]),
+        ).all()
+        present_count = sum(1 for record in todays_records if record.status == 'present')
+        total_marked = len(todays_records)
+        percentage = round((present_count / total_marked) * 100, 1) if total_marked else 0
+        return render_template(
+            'teacher_dashboard.html',
+            teacher=teacher,
+            assignments=pairs,
+            total_students=len(students),
+            todays_attendance=total_marked,
+            attendance_percentage=percentage,
+            assigned_classes=len({class_name for class_name, _ in pairs}),
+        )
+
+    if role == 'student':
+        student = get_student_profile()
+        records = []
+        summary = {'present': 0, 'absent': 0, 'late': 0, 'leave': 0}
+        chart_labels = []
+        chart_values = []
+        if student:
+            records = Attendance.query.filter_by(student_id=student.id).order_by(Attendance.attendance_date.desc()).limit(30).all()
+            all_records = Attendance.query.filter_by(student_id=student.id).all()
+            for record in all_records:
+                summary[record.status] = summary.get(record.status, 0) + 1
+            for i in range(5, -1, -1):
+                month_start = (today.replace(day=1) - timedelta(days=i * 30)).replace(day=1)
+                chart_labels.append(month_start.strftime('%b'))
+                month_records = [
+                    record for record in all_records
+                    if record.attendance_date.year == month_start.year and record.attendance_date.month == month_start.month
+                ]
+                present = sum(1 for record in month_records if record.status == 'present')
+                chart_values.append(round((present / len(month_records)) * 100, 1) if month_records else 0)
+        total = sum(summary.values())
+        attendance_percentage = round((summary.get('present', 0) / total) * 100, 1) if total else 0
+        return render_template(
+            'student_dashboard.html',
+            student=student,
+            records=records,
+            summary=summary,
+            attendance_percentage=attendance_percentage,
+            chart_json=json.dumps({'labels': chart_labels, 'values': chart_values}),
+        )
+
     total_students = Student.query.count()
-    total_classes = db.session.query(Student.class_name).distinct().count()
+    total_teachers = Teacher.query.count()
+    total_classes = len(get_class_names())
+    total_sections = len({(row.class_name, row.name) for row in SectionRoom.query.all()}) or len({
+        (student.class_name, student.section) for student in Student.query.all()
+    })
     present_today = Attendance.query.filter_by(attendance_date=today, status='present').count()
     absent_today = Attendance.query.filter_by(attendance_date=today, status='absent').count()
     recent_attendance = (
@@ -324,9 +666,12 @@ def dashboard():
     return render_template(
         'dashboard.html',
         total_students=total_students,
+        total_teachers=total_teachers,
         total_classes=total_classes,
+        total_sections=total_sections,
         present_today=present_today,
         absent_today=absent_today,
+        attendance_percentage=round((present_today * 100 / total_students), 2) if total_students else 0,
         recent_attendance=recent_attendance,
         classes=get_class_names(),
         sections=get_section_names(),
@@ -336,15 +681,20 @@ def dashboard():
 
 
 @app.route('/add-student', methods=['GET', 'POST'])
-@login_required
+@roles_required('admin')
 def add_student():
+    credentials = None
     if request.method == 'POST':
         student_name = request.form.get('student_name', '').strip()
         roll_number = request.form.get('roll_number', '').strip()
+        registration_number = request.form.get('registration_number', '').strip()
+        email = request.form.get('email', '').strip()
         class_name = request.form.get('class_name', '').strip()
         section = request.form.get('section', '').strip()
         gender = request.form.get('gender', '').strip()
         phone = request.form.get('phone', '').strip()
+        date_of_birth = parse_date_value(request.form.get('date_of_birth')) if request.form.get('date_of_birth') else None
+        address = request.form.get('address', '').strip()
 
         if not student_name or not roll_number or not class_name or not section:
             flash('Please complete all required fields.', 'error')
@@ -355,21 +705,29 @@ def add_student():
             flash('A student with this roll number already exists.', 'error')
             return render_template('add_student.html')
 
+        user, raw_password = create_login_account('student', student_name, email)
         student = Student(
+            user_id=user.id,
             student_name=student_name,
             roll_number=roll_number,
+            registration_number=registration_number,
+            email=email,
             class_name=class_name,
             section=section,
             gender=gender,
             phone=phone,
+            date_of_birth=date_of_birth,
+            address=address,
         )
+        ensure_class_section(class_name, section)
         db.session.add(student)
         db.session.commit()
 
-        flash('Student added successfully.', 'success')
-        return redirect(url_for('manage_students'))
+        credentials = {'username': user.username, 'password': raw_password, 'name': student.student_name}
+        flash('Student added successfully. Login credentials were generated.', 'success')
+        return render_template('add_student.html', credentials=credentials)
 
-    return render_template('add_student.html')
+    return render_template('add_student.html', credentials=credentials)
 
 
 @app.route('/manage-students')
@@ -379,7 +737,7 @@ def manage_students():
     selected_class = request.args.get('class', '').strip()
     selected_section = request.args.get('section', '').strip()
 
-    query = Student.query
+    query = scoped_student_query()
     if search:
         query = query.filter(
             Student.student_name.ilike(f'%{search}%')
@@ -404,17 +762,21 @@ def manage_students():
 
 
 @app.route('/edit-student/<int:student_id>', methods=['GET', 'POST'])
-@login_required
+@roles_required('admin')
 def edit_student(student_id):
     student = Student.query.get_or_404(student_id)
 
     if request.method == 'POST':
         student.student_name = request.form.get('student_name', '').strip()
         student.roll_number = request.form.get('roll_number', '').strip()
+        student.registration_number = request.form.get('registration_number', '').strip()
+        student.email = request.form.get('email', '').strip()
         student.class_name = request.form.get('class_name', '').strip()
         student.section = request.form.get('section', '').strip()
         student.gender = request.form.get('gender', '').strip()
         student.phone = request.form.get('phone', '').strip()
+        student.date_of_birth = parse_date_value(request.form.get('date_of_birth')) if request.form.get('date_of_birth') else None
+        student.address = request.form.get('address', '').strip()
 
         existing = Student.query.filter(Student.roll_number == student.roll_number, Student.id != student.id).first()
         if existing:
@@ -426,6 +788,11 @@ def edit_student(student_id):
             return render_template('edit_student.html', student=student)
 
         db.session.commit()
+        ensure_class_section(student.class_name, student.section)
+        if student.user:
+            student.user.display_name = student.student_name
+            student.user.email = student.email
+        db.session.commit()
         flash('Student details updated successfully.', 'success')
         return redirect(url_for('manage_students'))
 
@@ -433,17 +800,158 @@ def edit_student(student_id):
 
 
 @app.route('/delete-student/<int:student_id>', methods=['POST'])
-@login_required
+@roles_required('admin')
 def delete_student(student_id):
     student = Student.query.get_or_404(student_id)
+    user = student.user
     db.session.delete(student)
+    if user:
+        db.session.delete(user)
     db.session.commit()
     flash('Student removed successfully.', 'success')
     return redirect(url_for('manage_students'))
 
 
+@app.route('/teachers')
+@roles_required('admin')
+def manage_teachers():
+    teachers = Teacher.query.order_by(Teacher.teacher_name).all()
+    return render_template('manage_teachers.html', teachers=teachers)
+
+
+@app.route('/add-teacher', methods=['GET', 'POST'])
+@roles_required('admin')
+def add_teacher():
+    credentials = None
+    if request.method == 'POST':
+        teacher_name = request.form.get('teacher_name', '').strip()
+        employee_id = request.form.get('employee_id', '').strip()
+        email = request.form.get('email', '').strip()
+        phone = request.form.get('phone', '').strip()
+        department = request.form.get('department', '').strip()
+        qualification = request.form.get('qualification', '').strip()
+        assignment_values = request.form.getlist('assignments')
+
+        if not teacher_name or not employee_id:
+            flash('Teacher name and employee ID are required.', 'error')
+            return render_template('add_teacher.html', class_sections=SectionRoom.query.order_by(SectionRoom.class_name, SectionRoom.name).all(), credentials=credentials)
+        if Teacher.query.filter_by(employee_id=employee_id).first():
+            flash('A teacher with this employee ID already exists.', 'error')
+            return render_template('add_teacher.html', class_sections=SectionRoom.query.order_by(SectionRoom.class_name, SectionRoom.name).all(), credentials=credentials)
+
+        user, raw_password = create_login_account('teacher', teacher_name, email)
+        teacher = Teacher(
+            user_id=user.id,
+            teacher_name=teacher_name,
+            employee_id=employee_id,
+            email=email,
+            phone=phone,
+            department=department,
+            qualification=qualification,
+            status='active',
+        )
+        db.session.add(teacher)
+        db.session.flush()
+        for value in assignment_values:
+            if '|' not in value:
+                continue
+            class_name, section = value.split('|', 1)
+            ensure_class_section(class_name, section)
+            db.session.add(TeacherAssignment(teacher_id=teacher.id, class_name=class_name, section=section))
+        db.session.commit()
+        credentials = {'username': user.username, 'password': raw_password, 'name': teacher.teacher_name}
+        flash('Teacher added successfully. Login credentials were generated.', 'success')
+        return render_template('add_teacher.html', class_sections=SectionRoom.query.order_by(SectionRoom.class_name, SectionRoom.name).all(), credentials=credentials)
+
+    return render_template('add_teacher.html', class_sections=SectionRoom.query.order_by(SectionRoom.class_name, SectionRoom.name).all(), credentials=credentials)
+
+
+@app.route('/edit-teacher/<int:teacher_id>', methods=['GET', 'POST'])
+@roles_required('admin')
+def edit_teacher(teacher_id):
+    teacher = Teacher.query.get_or_404(teacher_id)
+    if request.method == 'POST':
+        teacher.teacher_name = request.form.get('teacher_name', '').strip()
+        teacher.employee_id = request.form.get('employee_id', '').strip()
+        teacher.email = request.form.get('email', '').strip()
+        teacher.phone = request.form.get('phone', '').strip()
+        teacher.department = request.form.get('department', '').strip()
+        teacher.qualification = request.form.get('qualification', '').strip()
+        teacher.status = request.form.get('status', 'active').strip() or 'active'
+        TeacherAssignment.query.filter_by(teacher_id=teacher.id).delete()
+        for value in request.form.getlist('assignments'):
+            if '|' not in value:
+                continue
+            class_name, section = value.split('|', 1)
+            ensure_class_section(class_name, section)
+            db.session.add(TeacherAssignment(teacher_id=teacher.id, class_name=class_name, section=section))
+        if teacher.user:
+            teacher.user.display_name = teacher.teacher_name
+            teacher.user.email = teacher.email
+            teacher.user.is_active = teacher.status == 'active'
+        db.session.commit()
+        flash('Teacher details updated successfully.', 'success')
+        return redirect(url_for('manage_teachers'))
+    selected_assignments = {f'{assignment.class_name}|{assignment.section}' for assignment in teacher.assignments}
+    return render_template(
+        'edit_teacher.html',
+        teacher=teacher,
+        class_sections=SectionRoom.query.order_by(SectionRoom.class_name, SectionRoom.name).all(),
+        selected_assignments=selected_assignments,
+    )
+
+
+@app.route('/delete-teacher/<int:teacher_id>', methods=['POST'])
+@roles_required('admin')
+def delete_teacher(teacher_id):
+    teacher = Teacher.query.get_or_404(teacher_id)
+    user = teacher.user
+    db.session.delete(teacher)
+    if user:
+        db.session.delete(user)
+    db.session.commit()
+    flash('Teacher removed successfully.', 'success')
+    return redirect(url_for('manage_teachers'))
+
+
+@app.route('/reset-password/<role>/<int:profile_id>', methods=['POST'])
+@roles_required('admin')
+def reset_password(role, profile_id):
+    if role == 'teacher':
+        profile = Teacher.query.get_or_404(profile_id)
+    elif role == 'student':
+        profile = Student.query.get_or_404(profile_id)
+    else:
+        abort(404)
+    if not profile.user:
+        flash('No login account is linked to this profile.', 'error')
+        return redirect(request.referrer or url_for('dashboard'))
+    reset_user_password(profile.user, role)
+    db.session.commit()
+    flash(f'Password reset for {profile.user.username}. New password: {profile.user.credential_password}', 'success')
+    return redirect(request.referrer or url_for('dashboard'))
+
+
+@app.route('/classes', methods=['GET', 'POST'])
+@roles_required('admin')
+def class_management():
+    if request.method == 'POST':
+        class_name = request.form.get('class_name', '').strip()
+        section = request.form.get('section', '').strip()
+        if class_name and section:
+            ensure_class_section(class_name, section)
+            db.session.commit()
+            flash('Class section saved successfully.', 'success')
+        else:
+            flash('Class and section are required.', 'error')
+        return redirect(url_for('class_management'))
+    classes = get_class_names()
+    sections = SectionRoom.query.order_by(SectionRoom.class_name, SectionRoom.name).all()
+    return render_template('class_management.html', classes=classes, sections=sections)
+
+
 @app.route('/mark-attendance', methods=['GET', 'POST'])
-@login_required
+@roles_required('admin', 'teacher')
 def mark_attendance():
     selected_class = request.values.get('class_name', '').strip()
     selected_section = request.values.get('section', '').strip()
@@ -452,6 +960,11 @@ def mark_attendance():
     students = []
     error = None
     attendance_exists = False
+
+    teacher = get_teacher_profile() if current_role() == 'teacher' else None
+    if current_role() == 'teacher' and selected_class and selected_section and not teacher_can_access(selected_class, selected_section, teacher):
+        flash('You can only mark attendance for assigned classes.', 'error')
+        return redirect(url_for('mark_attendance'))
 
     if selected_class and selected_section:
         attendance_exists = Attendance.query.filter_by(
@@ -466,14 +979,36 @@ def mark_attendance():
         selected_section = request.form.get('section', '').strip()
 
         if selected_class and selected_section:
+            if current_role() == 'teacher' and not teacher_can_access(selected_class, selected_section, teacher):
+                flash('You can only mark attendance for assigned classes.', 'error')
+                return redirect(url_for('mark_attendance'))
+            if current_role() == 'teacher' and attendance_date != date.today():
+                flash('Teachers can edit attendance only on the same day.', 'error')
+                return redirect(url_for('mark_attendance', class_name=selected_class, section=selected_section, attendance_date=attendance_date.isoformat()))
             students = Student.query.filter_by(class_name=selected_class, section=selected_section).order_by(Student.roll_number).all()
             for student in students:
                 status = request.form.get(f'status_{student.id}')
-                if not status:
+                remarks = request.form.get(f'remarks_{student.id}', '').strip()
+                if status not in ['present', 'absent', 'late', 'leave']:
                     continue
                 record = Attendance.query.filter_by(student_id=student.id, attendance_date=attendance_date).first()
                 if record:
+                    if record.status != status:
+                        db.session.add(AttendanceLog(
+                            attendance_id=record.id,
+                            original_value=record.status,
+                            new_value=status,
+                            modified_by_user_id=session.get('user_id'),
+                            modified_by_role=current_role(),
+                        ))
                     record.status = status
+                    record.remarks = remarks
+                    record.timestamp = datetime.utcnow()
+                    if teacher:
+                        record.teacher_id = teacher.id
+                        record.marked_by = teacher.teacher_name
+                    elif current_role() == 'admin':
+                        record.marked_by = session.get('display_name') or session.get('admin_name') or 'Admin'
                 else:
                     record = Attendance(
                         student_id=student.id,
@@ -481,6 +1016,10 @@ def mark_attendance():
                         status=status,
                         class_name=student.class_name,
                         section=student.section,
+                        teacher_id=teacher.id if teacher else None,
+                        marked_by=teacher.teacher_name if teacher else (session.get('display_name') or session.get('admin_name') or 'Admin'),
+                        remarks=remarks,
+                        timestamp=datetime.utcnow(),
                     )
                     db.session.add(record)
             db.session.commit()
@@ -502,10 +1041,20 @@ def mark_attendance():
         else:
             present_count += 1
 
+    if current_role() == 'teacher':
+        class_names = sorted({class_name for class_name, _ in teacher_assignment_pairs(teacher)})
+        section_names = sorted({
+            section for class_name, section in teacher_assignment_pairs(teacher)
+            if not selected_class or class_name == selected_class
+        })
+    else:
+        class_names = get_class_names()
+        section_names = get_section_names(selected_class)
+
     return render_template(
         'mark_attendance.html',
-        classes=get_class_names(),
-        sections=get_section_names(selected_class),
+        classes=class_names,
+        sections=section_names,
         selected_class=selected_class,
         selected_section=selected_section,
         students=students,
@@ -558,6 +1107,18 @@ def attendance_records():
     date_to_obj = parse_date_value(date_to) if date_to else None
 
     query = Attendance.query.join(Student)
+    if current_role() == 'teacher':
+        pairs = teacher_assignment_pairs()
+        if pairs:
+            query = query.filter(or_(*[
+                (Attendance.class_name == class_name) & (Attendance.section == section)
+                for class_name, section in pairs
+            ]))
+        else:
+            query = query.filter(False)
+    elif current_role() == 'student':
+        student = get_student_profile()
+        query = query.filter(Attendance.student_id == (student.id if student else 0))
     if selected_class:
         query = query.filter(Attendance.class_name == selected_class)
     if selected_section:
@@ -592,13 +1153,13 @@ def attendance_records():
     if (date_from_obj and date_to_obj) and (date_from_obj != today or date_to_obj != today):
         active_filters += 1
 
-    student_names = [row[0] for row in db.session.query(Student.student_name).distinct().order_by(Student.student_name)]
+    student_names = [row[0] for row in scoped_student_query().with_entities(Student.student_name).distinct().order_by(Student.student_name)]
 
     return render_template(
         'attendance_records.html',
         records=records,
-        classes=get_class_names(),
-        sections=get_section_names(selected_class),
+        classes=sorted({student.class_name for student in scoped_student_query().all()}),
+        sections=sorted({student.section for student in scoped_student_query().filter_by(class_name=selected_class).all()}) if selected_class else sorted({student.section for student in scoped_student_query().all()}),
         selected_class=selected_class,
         selected_section=selected_section,
         date_from=date_from,
@@ -619,21 +1180,38 @@ def attendance_records():
 
 
 @app.route('/edit-attendance/<int:attendance_id>', methods=['GET', 'POST'])
-@login_required
+@roles_required('admin', 'teacher')
 def edit_attendance(attendance_id):
     record = Attendance.query.get_or_404(attendance_id)
+    if current_role() == 'teacher':
+        if not teacher_can_access(record.class_name, record.section):
+            flash('You can only edit attendance for assigned students.', 'error')
+            return redirect(url_for('attendance_records'))
+        if record.attendance_date != date.today():
+            flash('Teachers can edit attendance only on the same day.', 'error')
+            return redirect(url_for('attendance_records'))
     error = None
 
     if request.method == 'POST':
         status = request.form.get('status', '').strip().lower()
         attendance_date = request.form.get('attendance_date', '').strip()
 
-        if status not in ['present', 'absent', 'leave']:
+        if status not in ['present', 'absent', 'late', 'leave']:
             error = 'Please choose a valid attendance status.'
         else:
             try:
+                original_status = record.status
                 record.attendance_date = date.fromisoformat(attendance_date)
                 record.status = status
+                record.timestamp = datetime.utcnow()
+                if original_status != status:
+                    db.session.add(AttendanceLog(
+                        attendance_id=record.id,
+                        original_value=original_status,
+                        new_value=status,
+                        modified_by_user_id=session.get('user_id'),
+                        modified_by_role=current_role(),
+                    ))
                 db.session.commit()
                 flash('Attendance record updated successfully.', 'success')
                 return redirect(url_for('attendance_records'))
@@ -647,9 +1225,10 @@ def edit_attendance(attendance_id):
 
 
 @app.route('/delete-attendance/<int:attendance_id>', methods=['POST'])
-@login_required
+@roles_required('admin')
 def delete_attendance(attendance_id):
     record = Attendance.query.get_or_404(attendance_id)
+    AttendanceLog.query.filter_by(attendance_id=record.id).delete()
     db.session.delete(record)
     db.session.commit()
     flash('Attendance record deleted successfully.', 'success')
@@ -659,6 +1238,14 @@ def delete_attendance(attendance_id):
 @app.route('/class/<class_name>/<section>')
 @login_required
 def class_section_detail(class_name, section):
+    if current_role() == 'teacher' and not teacher_can_access(class_name, section):
+        flash('You can only view assigned classes.', 'error')
+        return redirect(url_for('dashboard'))
+    if current_role() == 'student':
+        student = get_student_profile()
+        if not student or student.class_name != class_name or student.section != section:
+            flash('You can only view your own class.', 'error')
+            return redirect(url_for('dashboard'))
     students = Student.query.filter_by(class_name=class_name, section=section).order_by(Student.roll_number).all()
     today = date.today()
     attendance_map = {r.student_id: r for r in Attendance.query.filter_by(attendance_date=today).all()}
@@ -675,8 +1262,7 @@ def class_section_detail(class_name, section):
 @app.route('/profile', methods=['GET', 'POST'])
 @login_required
 def profile():
-    admin_id = session.get('admin_id')
-    user = User.query.get(admin_id)
+    user = current_user()
 
     if request.method == 'POST':
         username = request.form.get('username', '').strip()
@@ -686,7 +1272,10 @@ def profile():
         if password:
             user.password = generate_password_hash(password)
         db.session.commit()
-        session['admin_name'] = user.username
+        session['username'] = user.username
+        session['display_name'] = user.display_name or user.username
+        if current_role() == 'admin':
+            session['admin_name'] = user.display_name or user.username
         flash('Profile updated successfully.', 'success')
         return redirect(url_for('profile'))
 
@@ -726,7 +1315,7 @@ def reports():
     line_labels = []
     line_present = []
     line_absent = []
-    donut_counts = {'present': 0, 'absent': 0, 'leave': 0}
+    donut_counts = {'present': 0, 'absent': 0, 'late': 0, 'leave': 0}
     report_summary = {
         'students_covered': 0,
         'average_attendance': '—',
@@ -735,7 +1324,7 @@ def reports():
         'students_delta': None,
         'attendance_delta': None,
     }
-    student_names = [row[0] for row in db.session.query(Student.student_name).distinct().order_by(Student.student_name)]
+    student_names = [row[0] for row in scoped_student_query().with_entities(Student.student_name).distinct().order_by(Student.student_name)]
 
     if selected_month and not selected_range:
         selected_range = 'custom'
@@ -798,7 +1387,19 @@ def reports():
         else:
             selected_month_label = selected_range_label
             attendance_query = Attendance.query.filter(Attendance.attendance_date >= start_date, Attendance.attendance_date < end_date)
-            student_query = Student.query
+            student_query = scoped_student_query()
+            if current_role() == 'teacher':
+                pairs = teacher_assignment_pairs()
+                if pairs:
+                    attendance_query = attendance_query.filter(or_(*[
+                        (Attendance.class_name == class_name) & (Attendance.section == section)
+                        for class_name, section in pairs
+                    ]))
+                else:
+                    attendance_query = attendance_query.filter(False)
+            elif current_role() == 'student':
+                student_profile = get_student_profile()
+                attendance_query = attendance_query.filter(Attendance.student_id == (student_profile.id if student_profile else 0))
             if selected_class:
                 student_query = student_query.filter_by(class_name=selected_class)
             if selected_section:
@@ -812,6 +1413,7 @@ def reports():
                 student.id: {
                     'present': 0,
                     'absent': 0,
+                    'late': 0,
                     'leave': 0,
                     'history': ['none'] * day_count,
                 }
@@ -834,8 +1436,9 @@ def reports():
                 data = attendance_by_student[student.id]
                 present = data['present']
                 absent = data['absent']
+                late = data['late']
                 leave = data['leave']
-                total = present + absent + leave
+                total = present + absent + late + leave
                 percentage_value = round((present / total) * 100, 1) if total else 0.0
                 total_present += present
                 total_absent += absent
@@ -847,6 +1450,7 @@ def reports():
                     'student': student,
                     'present': present,
                     'absent': absent,
+                    'late': late,
                     'leave': leave,
                     'total': total,
                     'percentage_text': f'{percentage_value:.1f}%',
@@ -885,7 +1489,7 @@ def reports():
                     'attendance_delta': None,
                 }
 
-                day_totals = [{'present': 0, 'absent': 0, 'leave': 0, 'total': 0} for _ in range(day_count)]
+                day_totals = [{'present': 0, 'absent': 0, 'late': 0, 'leave': 0, 'total': 0} for _ in range(day_count)]
                 for attendance in attendance_query:
                     index = (attendance.attendance_date - start_date).days
                     if 0 <= index < day_count:
@@ -905,7 +1509,19 @@ def reports():
                 previous_start = start_date - (end_date - start_date)
                 previous_end = start_date
                 previous_query = Attendance.query.filter(Attendance.attendance_date >= previous_start, Attendance.attendance_date < previous_end)
-                previous_totals = {'present': 0, 'absent': 0, 'leave': 0}
+                if current_role() == 'teacher':
+                    pairs = teacher_assignment_pairs()
+                    if pairs:
+                        previous_query = previous_query.filter(or_(*[
+                            (Attendance.class_name == class_name) & (Attendance.section == section)
+                            for class_name, section in pairs
+                        ]))
+                    else:
+                        previous_query = previous_query.filter(False)
+                elif current_role() == 'student':
+                    student_profile = get_student_profile()
+                    previous_query = previous_query.filter(Attendance.student_id == (student_profile.id if student_profile else 0))
+                previous_totals = {'present': 0, 'absent': 0, 'late': 0, 'leave': 0}
                 previous_students = set()
                 for attendance in previous_query:
                     previous_totals[attendance.status] = previous_totals.get(attendance.status, 0) + 1
@@ -964,8 +1580,8 @@ def reports():
         selected_section=selected_section,
         student_search=student_search,
         at_risk_only=at_risk_only,
-        classes=get_class_names(),
-        sections=get_section_names(selected_class),
+        classes=sorted({student.class_name for student in scoped_student_query().all()}),
+        sections=sorted({student.section for student in scoped_student_query().filter_by(class_name=selected_class).all()}) if selected_class else sorted({student.section for student in scoped_student_query().all()}),
         student_names=student_names,
         report_summary=report_summary,
         donut_counts=donut_counts,
@@ -1042,7 +1658,7 @@ def download_report():
         return start, end
 
     start_date, end_date = get_range_bounds(selected_range, selected_month)
-    report_query = Student.query
+    report_query = scoped_student_query()
     if selected_class:
         report_query = report_query.filter_by(class_name=selected_class)
     if selected_section:
@@ -1052,13 +1668,25 @@ def download_report():
 
     students = report_query.order_by(Student.class_name, Student.section, Student.roll_number).all()
     attendance_query = Attendance.query
+    if current_role() == 'teacher':
+        pairs = teacher_assignment_pairs()
+        if pairs:
+            attendance_query = attendance_query.filter(or_(*[
+                (Attendance.class_name == class_name) & (Attendance.section == section)
+                for class_name, section in pairs
+            ]))
+        else:
+            attendance_query = attendance_query.filter(False)
+    elif current_role() == 'student':
+        student_profile = get_student_profile()
+        attendance_query = attendance_query.filter(Attendance.student_id == (student_profile.id if student_profile else 0))
     if start_date and end_date:
         attendance_query = attendance_query.filter(Attendance.attendance_date >= start_date, Attendance.attendance_date < end_date)
 
     report_rows = []
     attendance_by_student = {}
     for student in students:
-        attendance_by_student[student.id] = {'present': 0, 'absent': 0, 'leave': 0}
+        attendance_by_student[student.id] = {'present': 0, 'absent': 0, 'late': 0, 'leave': 0}
 
     for attendance in attendance_query:
         if attendance.student_id not in attendance_by_student:
@@ -1070,8 +1698,9 @@ def download_report():
         counts = attendance_by_student[student.id]
         present = counts['present']
         absent = counts['absent']
+        late = counts['late']
         leave = counts['leave']
-        total = present + absent + leave
+        total = present + absent + late + leave
         percentage_value = round((present / total) * 100, 1) if total else 0.0
         if at_risk_only and total > 0 and percentage_value >= 75:
             continue
@@ -1081,13 +1710,14 @@ def download_report():
             'student': student,
             'present': present,
             'absent': absent,
+            'late': late,
             'leave': leave,
             'percentage': f'{percentage_value:.1f}%'
         })
 
     csv_buffer = io.StringIO()
     writer = csv.writer(csv_buffer)
-    writer.writerow(['Student', 'Roll #', 'Class', 'Section', 'Present', 'Absent', 'Leave', 'Attendance %'])
+    writer.writerow(['Student', 'Roll #', 'Class', 'Section', 'Present', 'Absent', 'Late', 'Leave', 'Attendance %'])
     for row in report_rows:
         writer.writerow([
             row['student'].student_name,
@@ -1096,6 +1726,7 @@ def download_report():
             row['student'].section,
             row['present'],
             row['absent'],
+            row['late'],
             row['leave'],
             row['percentage'],
         ])

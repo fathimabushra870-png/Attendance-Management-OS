@@ -7,7 +7,7 @@
 <section class="dashboard-hero">
     <div>
         <p class="eyebrow">Attendance Overview</p>
-        <h1>Welcome back, {{ session.get('admin_name', 'Administrator') }}.</h1>
+        <h1>Welcome back, {{ session.get('display_name', session.get('admin_name', 'Administrator')) }}.</h1>
         <p>Monitor daily attendance across classes and review school performance at a glance.</p>
     </div>
 </section>
@@ -24,9 +24,17 @@
     <div class="stat-card">
         <div class="stat-icon success"><i class="fas fa-chalkboard-teacher"></i></div>
         <div>
-            <p class="stat-label">Total Classes</p>
-            <h3>{{ total_classes }}</h3>
-            <p class="stat-detail">Distinct class and section groups.</p>
+            <p class="stat-label">Total Teachers</p>
+            <h3>{{ total_teachers }}</h3>
+            <p class="stat-detail">Active teacher profiles and login accounts.</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon classes"><i class="fas fa-layer-group"></i></div>
+        <div>
+            <p class="stat-label">Classes / Sections</p>
+            <h3>{{ total_classes }} / {{ total_sections }}</h3>
+            <p class="stat-detail">Managed class-section combinations.</p>
         </div>
     </div>
     <div class="stat-card">
@@ -128,7 +136,15 @@
             </a>
             <a href="{{ url_for('mark_attendance') }}" class="action-card">
                 <i class="fas fa-clipboard-list"></i>
-                <span>Mark Attendance</span>
+                <span>Attendance Override</span>
+            </a>
+            <a href="{{ url_for('add_teacher') }}" class="action-card">
+                <i class="fas fa-chalkboard-teacher"></i>
+                <span>Add Teacher</span>
+            </a>
+            <a href="{{ url_for('class_management') }}" class="action-card">
+                <i class="fas fa-layer-group"></i>
+                <span>Class Management</span>
             </a>
             <a href="{{ url_for('attendance_records') }}" class="action-card">
                 <i class="fas fa-history"></i>

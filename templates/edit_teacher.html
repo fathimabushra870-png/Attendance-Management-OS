@@ -1,0 +1,65 @@
+{% extends 'layout.html' %}
+{% block title %}Edit Teacher - Attendance Management{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Teacher Management</p>
+        <h1>Update teacher profile</h1>
+        <p>Adjust teacher details and assigned class sections.</p>
+    </div>
+</section>
+
+<div class="form-card">
+    <form method="POST" class="grid-form">
+        <div class="form-group">
+            <label for="teacher_name">Teacher Name</label>
+            <input id="teacher_name" name="teacher_name" value="{{ teacher.teacher_name }}" required>
+        </div>
+        <div class="form-group">
+            <label for="employee_id">Employee ID</label>
+            <input id="employee_id" name="employee_id" value="{{ teacher.employee_id }}" required>
+        </div>
+        <div class="form-group">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" value="{{ teacher.email or '' }}">
+        </div>
+        <div class="form-group">
+            <label for="phone">Phone</label>
+            <input id="phone" name="phone" value="{{ teacher.phone or '' }}">
+        </div>
+        <div class="form-group">
+            <label for="department">Department</label>
+            <input id="department" name="department" value="{{ teacher.department or '' }}">
+        </div>
+        <div class="form-group">
+            <label for="qualification">Qualification</label>
+            <input id="qualification" name="qualification" value="{{ teacher.qualification or '' }}">
+        </div>
+        <div class="form-group">
+            <label for="status">Status</label>
+            <select id="status" name="status">
+                <option value="active" {% if teacher.status == 'active' %}selected{% endif %}>Active</option>
+                <option value="inactive" {% if teacher.status == 'inactive' %}selected{% endif %}>Inactive</option>
+            </select>
+        </div>
+        <div class="form-group full-width">
+            <label>Assigned Class Sections</label>
+            <div class="quick-actions-compact">
+                {% for item in class_sections %}
+                {% set key = item.class_name ~ '|' ~ item.name %}
+                <label class="action-card">
+                    <input type="checkbox" name="assignments" value="{{ key }}" {% if key in selected_assignments %}checked{% endif %}>
+                    <span>{{ item.class_name }}-{{ item.name }}</span>
+                </label>
+                {% else %}
+                <p class="text-muted">Create class sections first from Class Management.</p>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="form-actions full-width">
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+            <a href="{{ url_for('manage_teachers') }}" class="btn btn-outline">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
